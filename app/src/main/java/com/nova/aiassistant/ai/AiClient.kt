@@ -115,7 +115,7 @@ class AiClient {
             }
             val base = settings.baseUrl.trimEnd('/')
             val model = settings.model.trim().ifEmpty { AiProvider.GEMINI.defaultModel }
-            val url = "$base/v1beta/models/$model:generateContent?key=$apiKey"
+            val url = "$base/v1beta/models/$model:generateContent"
 
             val parts = JSONArray()
                 .put(JSONObject().put("text", prompt))
@@ -134,6 +134,7 @@ class AiClient {
 
             val req = Request.Builder()
                 .url(url)
+                .addHeader("x-goog-api-key", apiKey)
                 .post(payload.toString().toRequestBody(jsonMediaType))
                 .build()
 
@@ -240,7 +241,7 @@ class AiClient {
     ): String {
         val base = settings.baseUrl.trimEnd('/')
         val model = settings.model.trim().ifEmpty { AiProvider.GEMINI.defaultModel }
-        val url = "$base/v1beta/models/$model:generateContent?key=${settings.apiKey.trim()}"
+        val url = "$base/v1beta/models/$model:generateContent"
 
         val contents = JSONArray()
         for (msg in history) {
@@ -270,6 +271,7 @@ class AiClient {
 
         val request = Request.Builder()
             .url(url)
+            .addHeader("x-goog-api-key", settings.apiKey.trim())
             .post(payload.toString().toRequestBody(jsonMediaType))
             .build()
 
