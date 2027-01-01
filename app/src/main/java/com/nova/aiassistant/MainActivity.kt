@@ -274,6 +274,7 @@ private fun NovaMainScaffold(
                         hubRequestedUrl = "https://github.com/kumarranjeet7691-lang/my-laddoo-app/actions"
                         selectedTab = 1
                     },
+                    onLoadProviderKey = vm::loadProviderApiKey,
                     onSaveSettings = vm::saveSettings,
                     onTestConnection = vm::testConnection,
                     onAddMemory = vm::addMemory,
