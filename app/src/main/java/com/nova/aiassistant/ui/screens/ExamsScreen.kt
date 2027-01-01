@@ -1298,6 +1298,171 @@ fun ExamsScreen(
                 }
             }
 
+            // #23 English Speaking Practice + #25 Document Vault + #26 Form/Exam Alerts + #30 Motivation Mode
+            var docName by remember { mutableStateOf("") }
+            var docCat by remember { mutableStateOf("Admit Card") }
+            var docList by remember {
+                val raw = prefs.getString("doc_vault_lines", "") ?: ""
+                mutableStateOf(raw.split("||").filter { it.isNotBlank() })
+            }
+            var alertTitle by remember { mutableStateOf("") }
+            var alertDate by remember { mutableStateOf("") }
+            var alertList by remember {
+                val raw = prefs.getString("exam_alert_lines", "") ?: ""
+                mutableStateOf(raw.split("||").filter { it.isNotBlank() })
+            }
+
+            // #23 English Speaking Practice & #30 Low-Mood Motivation Mode
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = {
+                        onAskChat("Let's do English speaking practice! Ask me 1 simple interview or daily question, correct my grammar politely, and suggest a better natural sentence.")
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                        contentColor = Color(0xFF041118)
+                    ),
+                    modifier = Modifier.weight(1f)
+                ) { Text("Speaking Practice", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+                Button(
+                    onClick = {
+                        val hp = context.getSharedPreferences("laddoo_health_prefs", Context.MODE_PRIVATE)
+                        val boost = "Rukna mat! Dekho tum already kitna aage aa chuke ho: " +
+                            "$streak din ki streak, $sylDoneCount syllabus topics done, " +
+                            "best typing $bestWpm WPM, aur aaj ${hp.getInt("steps_today", 0)} steps! " +
+                            "Bas aaj ka ek chhota step aur lo — SSC CGL 2027 ASO CSS tumhara hai!"
+                        onSpeakText(boost)
+                        Toast.makeText(context, boost, Toast.LENGTH_LONG).show()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = NovaViolet, contentColor = Color.White),
+                    modifier = Modifier.weight(1f)
+                ) { Text("Push Me 💪", fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1) }
+            }
+
+            // #25 Document Vault (Admit Card, ID, Certificates — PIN Protected)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(androidx.compose.material3.MaterialTheme.colorScheme.surface)
+                    .border(1.dp, androidx.compose.material3.MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Document Vault (${docList.size})", color = androidx.compose.material3.MaterialTheme.colorScheme.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("Admit Card, ID numbers, Roll No & Certificates safe (PIN-protected app).", color = NovaTextSecondary, fontSize = 10.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Admit Card", "ID Proof", "Certificate", "Roll No").forEach { c ->
+                        val active = docCat == c
+                        Text(
+                            c,
+                            color = if (active) Color(0xFF041118) else androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (active) androidx.compose.material3.MaterialTheme.colorScheme.primary else androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant)
+                                .clickable { docCat = c }
+                                .padding(horizontal = 8.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = docName,
+                        onValueChange = { docName = it },
+                        placeholder = { Text("e.g. SSC Roll No / Reg ID", fontSize = 12.sp) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        "Save",
+                        color = Color(0xFF041118),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(androidx.compose.material3.MaterialTheme.colorScheme.primary)
+                            .clickable {
+                                if (docName.isNotBlank()) {
+                                    val next = listOf("$docCat: ${docName.trim()}") + docList
+                                    docList = next
+                                    prefs.edit().putString("doc_vault_lines", next.joinToString("||")).apply()
+                                    docName = ""
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                    )
+                }
+                docList.forEach { d ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("📄 $d", color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        Text("✕", color = NovaRose, fontSize = 11.sp, modifier = Modifier.clickable {
+                            val next = docList - d
+                            docList = next
+                            prefs.edit().putString("doc_vault_lines", next.joinToString("||")).apply()
+                        })
+                    }
+                }
+            }
+
+            // #26 Form / Exam Alerts (Form Date, Admit Card, Result)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(androidx.compose.material3.MaterialTheme.colorScheme.surface)
+                    .border(1.dp, androidx.compose.material3.MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Form & Exam Alerts (${alertList.size})", color = NovaAmber, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = alertTitle,
+                        onValueChange = { alertTitle = it },
+                        placeholder = { Text("e.g. SSC CGL Form", fontSize = 11.sp) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1.3f)
+                    )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = alertDate,
+                        onValueChange = { alertDate = it },
+                        placeholder = { Text("Date", fontSize = 11.sp) },
+                        singleLine = true,
+                        modifier = Modifier.weight(0.9f)
+                    )
+                    Text(
+                        "+",
+                        color = Color(0xFF041118),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(NovaAmber)
+                            .clickable {
+                                if (alertTitle.isNotBlank()) {
+                                    val next = listOf("${alertTitle.trim()} • ${alertDate.trim().ifBlank { "TBD" }}") + alertList
+                                    alertList = next
+                                    prefs.edit().putString("exam_alert_lines", next.joinToString("||")).apply()
+                                    alertTitle = ""; alertDate = ""
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                    )
+                }
+                alertList.forEach { a ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("🔔 $a", color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        Text("✕", color = NovaRose, fontSize = 11.sp, modifier = Modifier.clickable {
+                            val next = alertList - a
+                            alertList = next
+                            prefs.edit().putString("exam_alert_lines", next.joinToString("||")).apply()
+                        })
+                    }
+                }
+            }
+
             // #20 Weekly Report Card (Real Saved Data)
             Column(
                 modifier = Modifier

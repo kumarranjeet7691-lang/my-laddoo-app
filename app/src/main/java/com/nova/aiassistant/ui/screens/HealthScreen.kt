@@ -393,6 +393,12 @@ fun HealthScreen(
                     Spacer(Modifier.height(4.dp))
                     Text("$sleepHours hrs", color = NovaTextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                     Text("Sleep Last Night", color = NovaTextSecondary, fontSize = 11.sp)
+                    val sleepTip = when {
+                        sleepHours < 6 -> "Kam neend — aaj 20 min power nap & jaldi so jao!"
+                        sleepHours <= 8 -> "Perfect sleep! Dimag aaj sharp rahega."
+                        else -> "Thoda extra rest — morning walk se energy boost karo."
+                    }
+                    Text(sleepTip, color = if (sleepHours < 6) NovaAmber else NovaEmerald, fontSize = 9.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                     Spacer(Modifier.height(6.dp))
                     Row {
                         IconButton(
