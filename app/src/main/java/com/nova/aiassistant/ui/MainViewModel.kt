@@ -210,11 +210,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         // 1. Check direct phone device commands first
-        // Offline command parsing executes a device action immediately. Always
-        // return after it succeeds so the same command is never also sent to the LLM
-        // and executed a second time from a generated action tag.
         val deviceAction = actionExecutor.tryOfflineCommand(text)
-        if (deviceAction != null) {
+        if (deviceAction != null && settings.apiKey.isBlank()) {
             refreshLocalLists()
             appendAssistantMessage(
                 requestId = requestId,
@@ -224,21 +221,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 aiMode = mode.label
             )
             return
-        }
-
-        // Greetings and simple utilities stay conversational even in search modes.
-        if (settings.apiKey.isNotBlank() && !webSearchHelper.isSearchWorthy(text)) {
-            val localSmart = tryLocalConversationalOrUtility(text, settings.userName)
-            if (localSmart != null) {
-                appendAssistantMessage(
-                    requestId = requestId,
-                    text = localSmart,
-                    badge = ActionResultBadge("My Laddoo", mode.label, true),
-                    speakIfEnabled = fromVoice,
-                    aiMode = mode.label
-                )
-                return
-            }
         }
 
         // 2. No API key configured: honest local handling (NO garbage Wikipedia search for greetings!)
@@ -267,22 +249,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val replyText = if (mode == AiMode.DEEP_RESEARCH) {
                         "## Research Summary: ${webAnswer.title}\n\n${webAnswer.summary}\n\n**Source:** ${webAnswer.source}\n**Retrieved:** ${webAnswer.retrievedAt}\n\n*Note: Single-source summary shown (no AI API key configured). Add a Gemini/DeepSeek/Qwen key in Settings for multi-step AI analysis.*"
                     } else {
-                    val searchFailed = forceWeb && webSearchHelper.isSearchWorthy(text)
+                        "${webAnswer.title}\n\n${webAnswer.summary}"
+                    }
                     appendAssistantMessage(
                         requestId = requestId,
-                        text = if (searchFailed) {
-                            "Is query ke liye verified quick-search result nahi mila. Query ko chhota ya zyada specific karke dobara try karo. Main bina source ke ise researched answer nahi bataunga."
-                        } else {
-                            "Maine tumhara message samjha: \"$text\".\\n\\nFull AI conversation ke liye Settings > Provider mein apni free-tier provider API key add karo.\\n\\nAbhi bina key ke offline commands, notes, basic study guidance aur supported local tools use kar sakte ho."
-                        },
-                        badge = if (searchFailed) {
-                            ActionResultBadge("No Search Result", "No relevant source was retrieved", false)
-                        } else {
-                            ActionResultBadge("No API Key", "Settings → Provider", false)
-                        },
+                        text = replyText,
+                        badge = ActionResultBadge(webAnswer.source, "Retrieved ${webAnswer.retrievedAt}", true),
+                        speakIfEnabled = fromVoice,
+                        sourceName = webAnswer.source,
+                        sourceUrl = webAnswer.url,
+                        aiMode = mode.label
+                    )
+                } else {
+                    appendAssistantMessage(
+                        requestId = requestId,
+                        text = "Maine tumhara message samjha: \"$text\".\n\nFull AI conversation ke liye Settings > Provider mein apni free-tier provider API key add karo.\n\nAbhi bina key ke offline commands, notes, basic study guidance aur supported local tools use kar sakte ho. Latest information ke liye Web Search mode ek online lookup try karega.",
+                        badge = ActionResultBadge("No API Key", "Settings → Provider", false),
                         speakIfEnabled = fromVoice,
                         aiMode = mode.label
-                    )                }
+                    )
+                }
             }
             return
         }
@@ -297,21 +283,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } else null
 
             if (requestId != requestCounter.get()) return@launch
-
-            if (
-                (mode == AiMode.WEB_SEARCH || mode == AiMode.DEEP_RESEARCH) &&
-                webSearchHelper.isSearchWorthy(text) &&
-                webContext == null
-            ) {
-                appendAssistantMessage(
-                    requestId = requestId,
-                    text = "Is query ke liye verified quick-search result nahi mila. Query ko chhota ya zyada specific karke dobara try karo. Main bina source ke ise researched answer nahi bataunga.",
-                    badge = ActionResultBadge("No Search Result", "No relevant source was retrieved", false),
-                    speakIfEnabled = false,
-                    aiMode = mode.label
-                )
-                return@launch
-            }
 
             val result = aiClient.generateReply(
                 settings = settings,
@@ -331,13 +302,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     ActionIntentPolicy.isExplicitlyRequested(it.optString("type"), text)
                 } == true
 
-                var executedAction: ActionResultBadge? = null
                 val badge = when {
                     requestedAction != null && !actionAllowed ->
                         ActionResultBadge("Action Not Executed", "No matching explicit command in your message", false)
                     actionAllowed -> {
                         val actionResult = actionExecutor.execute(requestedAction!!)
-                        executedAction = actionResult
                         refreshLocalLists()
                         actionResult
                     }
@@ -346,18 +315,12 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     else -> ActionResultBadge(settings.provider.displayName, mode.label, true)
                 }
 
-                val displayText = when {
-                    requestedAction != null && !actionAllowed -> {
-                        val modelText = parsed.cleanText.trim()
-                        (if (modelText.isNotBlank()) "$modelText\n\n" else "") +
-                            "Phone action execute nahi hua: tumhare message mein is action ki clear request nahi thi."
+                val displayText = parsed.cleanText.ifBlank {
+                    if (requestedAction != null && !actionAllowed) {
+                        "Maine phone action perform nahi kiya, kyunki tumhare message mein us action ki clear request nahi thi."
+                    } else {
+                        badge.detail
                     }
-                    executedAction?.success == false -> {
-                        val modelText = parsed.cleanText.trim()
-                        (if (modelText.isNotBlank()) "$modelText\n\n" else "") +
-                            "Action complete nahi hua: ${executedAction?.detail.orEmpty()}"
-                    }
-                    else -> parsed.cleanText.ifBlank { badge.detail }
                 }
                 appendAssistantMessage(
                     requestId = requestId,
