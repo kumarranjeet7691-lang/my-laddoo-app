@@ -478,7 +478,7 @@ private fun EmptyChatWelcome(
 
 /** Render common inline Markdown without adding a heavyweight parser dependency. */
 private fun renderBasicMarkdown(source: String): AnnotatedString {
-    val pattern = Regex("""(\\*\\*[^*\\n]+\\*\\*|\\*[^*\\n]+\\*)""")
+    val pattern = Regex("""(\*\*[^*\n]+\*\*|\*[^*\n]+\*)""")
     return buildAnnotatedString {
         var cursor = 0
         pattern.findAll(source).forEach { match ->
