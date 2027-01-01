@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.nova.aiassistant.NovaApp
 import com.nova.aiassistant.actions.ActionExecutor
+import com.nova.aiassistant.actions.ActionIntentPolicy
 import com.nova.aiassistant.ai.AiClient
 import com.nova.aiassistant.ai.OfflineStudyCoach
 import com.nova.aiassistant.ai.OfflineMathSolver
@@ -296,15 +297,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             result.onSuccess { rawReply ->
                 val parsed = actionExecutor.parseAiOutput(rawReply)
-                val badge = parsed.actionJson?.let { actionJson ->
-                    val b = actionExecutor.execute(actionJson)
-                    refreshLocalLists()
-                    b
-                } ?: webContext?.let {
-                    ActionResultBadge("${settings.provider.displayName} • ${it.source}", mode.label, true)
-                } ?: ActionResultBadge(settings.provider.displayName, mode.label, true)
+                val requestedAction = parsed.actionJson
+                val actionAllowed = requestedAction?.let {
+                    ActionIntentPolicy.isExplicitlyRequested(it.optString("type"), text)
+                } == true
 
-                val displayText = parsed.cleanText.ifBlank { badge.detail }
+                val badge = when {
+                    requestedAction != null && !actionAllowed ->
+                        ActionResultBadge("Action Not Executed", "No matching explicit command in your message", false)
+                    actionAllowed -> {
+                        val actionResult = actionExecutor.execute(requestedAction!!)
+                        refreshLocalLists()
+                        actionResult
+                    }
+                    webContext != null ->
+                        ActionResultBadge("${settings.provider.displayName} • ${webContext.source}", mode.label, true)
+                    else -> ActionResultBadge(settings.provider.displayName, mode.label, true)
+                }
+
+                val displayText = parsed.cleanText.ifBlank {
+                    if (requestedAction != null && !actionAllowed) {
+                        "Maine phone action perform nahi kiya, kyunki tumhare message mein us action ki clear request nahi thi."
+                    } else {
+                        badge.detail
+                    }
+                }
                 appendAssistantMessage(
                     requestId = requestId,
                     text = displayText,
