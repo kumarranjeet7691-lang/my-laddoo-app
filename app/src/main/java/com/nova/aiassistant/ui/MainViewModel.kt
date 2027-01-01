@@ -6,8 +6,10 @@ import androidx.lifecycle.viewModelScope
 import com.nova.aiassistant.NovaApp
 import com.nova.aiassistant.actions.ActionExecutor
 import com.nova.aiassistant.ai.AiClient
+import com.nova.aiassistant.ai.WebAnswer
 import com.nova.aiassistant.ai.WebSearchHelper
 import com.nova.aiassistant.data.ActionResultBadge
+import com.nova.aiassistant.data.AiMode
 import com.nova.aiassistant.data.AppSettings
 import com.nova.aiassistant.data.AssistantStatus
 import com.nova.aiassistant.data.ChatMessage
@@ -15,18 +17,21 @@ import com.nova.aiassistant.data.MemoryFact
 import com.nova.aiassistant.data.MessageRole
 import com.nova.aiassistant.data.NovaNote
 import com.nova.aiassistant.voice.VoiceManager
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicLong
 
 data class NovaUiState(
     val messages: List<ChatMessage> = emptyList(),
     val notes: List<NovaNote> = emptyList(),
     val memories: List<MemoryFact> = emptyList(),
     val settings: AppSettings = AppSettings(),
+    val aiMode: AiMode = AiMode.SMART,
     val status: AssistantStatus = AssistantStatus.READY,
     val inputText: String = "",
     val partialVoiceText: String = "",
@@ -48,6 +53,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(NovaUiState())
     val uiState: StateFlow<NovaUiState> = _uiState.asStateFlow()
 
+    // Request-ID & Job cancellation guarantee: stale/cancelled responses can NEVER overwrite newer responses!
+    private val requestCounter = AtomicLong(0L)
+    private var activeGenerationJob: Job? = null
+
     private val voiceManager: VoiceManager = VoiceManager(
         context = application,
         onSpeechResult = { text ->
@@ -55,7 +64,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             sendMessage(text, fromVoice = true)
         },
         onSpeechPartial = { partial ->
-            // Show live caption only — wait for final speech so full sentence is understood accurately
             _uiState.update { it.copy(partialVoiceText = partial) }
         },
         onListeningChanged = { listening ->
@@ -108,6 +116,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         else -> AssistantStatus.READY
     }
 
+    fun setAiMode(mode: AiMode) {
+        _uiState.update { it.copy(aiMode = mode, toastMessage = "Mode: ${mode.label}") }
+    }
+
     fun updateInput(text: String) {
         _uiState.update { it.copy(inputText = text) }
     }
@@ -132,71 +144,153 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         voiceManager.stopSpeaking()
     }
 
-    fun sendMessage(rawText: String = _uiState.value.inputText, fromVoice: Boolean = false) {
-        val text = rawText.trim()
-        if (text.isEmpty() || _uiState.value.isThinking) return
-
-        val userMsg = ChatMessage(role = MessageRole.USER, text = text)
-        val userId = db.insertMessage(userMsg)
-        val savedUserMsg = userMsg.copy(id = userId)
-
+    fun stopGeneration() {
+        requestCounter.incrementAndGet() // invalidate any in-flight response
+        activeGenerationJob?.cancel()
+        activeGenerationJob = null
+        voiceManager.stopSpeaking()
         _uiState.update {
             it.copy(
-                messages = it.messages + savedUserMsg,
-                inputText = "",
-                isThinking = true,
-                status = AssistantStatus.THINKING
+                isThinking = false,
+                status = computeStatus(it.isListening, false, it.isSpeaking, it.settings.apiKey),
+                toastMessage = "Generation stopped"
             )
         }
+    }
 
-        // If user has no API key yet: run direct phone commands, smart built-in replies, OR free live web search!
+    fun deleteMessage(id: Long) {
+        db.deleteMessage(id)
+        _uiState.update { it.copy(messages = it.messages.filterNot { m -> m.id == id }) }
+    }
+
+    fun regenerateLastResponse() {
+        val lastUser = _uiState.value.messages.lastOrNull { it.role == MessageRole.USER } ?: return
+        stopGeneration()
+        val lastMsg = _uiState.value.messages.lastOrNull()
+        if (lastMsg != null && lastMsg.role == MessageRole.ASSISTANT) {
+            deleteMessage(lastMsg.id)
+        }
+        sendMessage(lastUser.text, fromVoice = false, skipSavingUser = true)
+    }
+
+    fun sendMessage(
+        rawText: String = _uiState.value.inputText,
+        fromVoice: Boolean = false,
+        skipSavingUser: Boolean = false
+    ) {
+        val text = rawText.trim()
+        if (text.isEmpty()) return
+
+        // Cancel any previous in-flight request cleanly and assign a new monotonic requestId
+        activeGenerationJob?.cancel()
+        val requestId = requestCounter.incrementAndGet()
+
+        val historySnapshot = _uiState.value.messages
+        val mode = _uiState.value.aiMode
         val settings = _uiState.value.settings
+        val memories = _uiState.value.memories
+
+        if (!skipSavingUser) {
+            val userMsg = ChatMessage(role = MessageRole.USER, text = text, aiMode = mode.label)
+            val userId = db.insertMessage(userMsg)
+            val savedUserMsg = userMsg.copy(id = userId)
+            _uiState.update {
+                it.copy(
+                    messages = it.messages + savedUserMsg,
+                    inputText = "",
+                    isThinking = true,
+                    status = AssistantStatus.THINKING
+                )
+            }
+        } else {
+            _uiState.update { it.copy(isThinking = true, status = AssistantStatus.THINKING) }
+        }
+
+        // 1. Check direct phone device commands first
+        val deviceAction = actionExecutor.tryOfflineCommand(text)
+        if (deviceAction != null && settings.apiKey.isBlank()) {
+            refreshLocalLists()
+            appendAssistantMessage(
+                requestId = requestId,
+                text = deviceAction.first,
+                badge = deviceAction.second,
+                speakIfEnabled = fromVoice,
+                aiMode = mode.label
+            )
+            return
+        }
+
+        // 2. No API key configured: honest local handling (NO garbage Wikipedia search for greetings!)
         if (settings.apiKey.isBlank()) {
-            val offlineResult = actionExecutor.tryOfflineCommand(text)
-            if (offlineResult != null) {
-                refreshLocalLists()
-                appendAssistantMessage(offlineResult.first, offlineResult.second, fromVoice)
+            val localSmart = tryLocalConversationalOrUtility(text, settings.userName)
+            if (localSmart != null) {
+                appendAssistantMessage(
+                    requestId = requestId,
+                    text = localSmart,
+                    badge = ActionResultBadge("My Laddoo", mode.label, true),
+                    speakIfEnabled = fromVoice,
+                    aiMode = mode.label
+                )
                 return
             }
 
-            val instantReply = tryInstantSmartReply(text, settings.userName)
-            if (instantReply != null) {
-                appendAssistantMessage(instantReply, ActionResultBadge("My Laddoo", "Instant Reply", true), fromVoice)
-                return
-            }
+            activeGenerationJob = viewModelScope.launch {
+                val forceWeb = mode == AiMode.WEB_SEARCH || mode == AiMode.DEEP_RESEARCH
+                val webAnswer: WebAnswer? = if (forceWeb || webSearchHelper.isSearchWorthy(text)) {
+                    webSearchHelper.lookup(text, forceSearch = forceWeb)
+                } else null
 
-            viewModelScope.launch {
-                val webAnswer = webSearchHelper.lookup(text)
+                if (requestId != requestCounter.get()) return@launch // stale guard
+
                 if (webAnswer != null) {
+                    val replyText = if (mode == AiMode.DEEP_RESEARCH) {
+                        "## Research Summary: ${webAnswer.title}\n\n${webAnswer.summary}\n\n**Source:** ${webAnswer.source}\n**Retrieved:** ${webAnswer.retrievedAt}\n\n*Note: Single-source summary shown (no AI API key configured). Add a Gemini/DeepSeek/Qwen key in Settings for multi-step AI analysis.*"
+                    } else {
+                        "${webAnswer.title}\n\n${webAnswer.summary}"
+                    }
                     appendAssistantMessage(
-                        text = "${webAnswer.title}:\n\n${webAnswer.summary}",
-                        badge = ActionResultBadge("Online • ${webAnswer.source}", "Live Answer", true),
-                        speakIfEnabled = fromVoice
+                        requestId = requestId,
+                        text = replyText,
+                        badge = ActionResultBadge(webAnswer.source, "Retrieved ${webAnswer.retrievedAt}", true),
+                        speakIfEnabled = fromVoice,
+                        sourceName = webAnswer.source,
+                        sourceUrl = webAnswer.url,
+                        aiMode = mode.label
                     )
                 } else {
-                    // NEVER auto-open Google without being asked! Reply politely right inside chat.
                     appendAssistantMessage(
-                        text = "Maine samjha: \"$text\" — lekin iska exact jawab abhi mujhe nahi mila.\n\n" +
-                            "• Agar Google pe kholna ho toh bolo: **\"Google pe $text search karo\"**\n" +
-                            "• Ya **Settings** mein apni free **Gemini / Groq API key** daal do, phir main har baat bilkul insaan ki tarah samajh kar jawab dunga!",
-                        badge = ActionResultBadge("Chat Reply", "No auto-redirect", true),
-                        speakIfEnabled = fromVoice
+                        requestId = requestId,
+                        text = "Maine tumhara message samjha: \"$text\".\n\nFull natural AI conversation ke liye **Settings** mein apni **DeepSeek / Qwen / Gemini / Groq / OpenAI** API key add karo.\n*(Google sirf tabhi khulega jab tum khud \"Google pe ... search karo\" bologe.)*",
+                        badge = ActionResultBadge("No API Key", "Settings → Provider", false),
+                        speakIfEnabled = fromVoice,
+                        aiMode = mode.label
                     )
                 }
             }
             return
         }
 
-        val currentHistory = _uiState.value.messages
-        val memories = _uiState.value.memories
+        // 3. Full Cloud LLM Mode (DeepSeek / Qwen / Gemini / Groq / OpenAI) with real AI Mode behavior!
+        activeGenerationJob = viewModelScope.launch {
+            val shouldFetchWeb = mode == AiMode.WEB_SEARCH || mode == AiMode.DEEP_RESEARCH ||
+                (mode == AiMode.SMART && webSearchHelper.isSearchWorthy(text) && looksCurrentOrFactual(text))
 
-        viewModelScope.launch {
+            val webContext = if (shouldFetchWeb) {
+                webSearchHelper.lookup(text, forceSearch = mode == AiMode.WEB_SEARCH || mode == AiMode.DEEP_RESEARCH)
+            } else null
+
+            if (requestId != requestCounter.get()) return@launch
+
             val result = aiClient.generateReply(
                 settings = settings,
-                history = currentHistory,
+                history = historySnapshot,
                 memories = memories,
-                userMessage = text
+                userMessage = text,
+                mode = mode,
+                webContext = webContext
             )
+
+            if (requestId != requestCounter.get()) return@launch // stale guard
 
             result.onSuccess { rawReply ->
                 val parsed = actionExecutor.parseAiOutput(rawReply)
@@ -204,46 +298,60 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val b = actionExecutor.execute(actionJson)
                     refreshLocalLists()
                     b
-                }
-                val displayText = parsed.cleanText.ifBlank {
-                    badge?.detail ?: "Done!"
-                }
-                appendAssistantMessage(displayText, badge, settings.autoSpeak || fromVoice)
+                } ?: webContext?.let {
+                    ActionResultBadge("${settings.provider.displayName} • ${it.source}", mode.label, true)
+                } ?: ActionResultBadge(settings.provider.displayName, mode.label, true)
+
+                val displayText = parsed.cleanText.ifBlank { badge.detail }
+                appendAssistantMessage(
+                    requestId = requestId,
+                    text = displayText,
+                    badge = badge,
+                    speakIfEnabled = settings.autoSpeak || fromVoice,
+                    sourceName = webContext?.source,
+                    sourceUrl = webContext?.url,
+                    aiMode = mode.label
+                )
             }.onFailure { err ->
-                // Fallback to offline command OR free live web lookup if network/API failed
-                val offlineResult = actionExecutor.tryOfflineCommand(text)
-                if (offlineResult != null) {
+                if (deviceAction != null) {
                     refreshLocalLists()
-                    appendAssistantMessage(offlineResult.first, offlineResult.second, fromVoice)
+                    appendAssistantMessage(requestId, deviceAction.first, deviceAction.second, fromVoice, aiMode = mode.label)
                 } else {
-                    val webAnswer = webSearchHelper.lookup(text)
-                    if (webAnswer != null) {
-                        appendAssistantMessage(
-                            text = "${webAnswer.title}:\n\n${webAnswer.summary}",
-                            badge = ActionResultBadge("Online • ${webAnswer.source}", "Live Web Answer", true),
-                            speakIfEnabled = fromVoice
-                        )
-                    } else {
-                        appendAssistantMessage(
-                            text = err.message ?: "Kuch gadbad ho gayi. Dobara try karo.",
-                            badge = ActionResultBadge("Error", "Check API key / internet", false),
-                            speakIfEnabled = false
-                        )
-                    }
+                    appendAssistantMessage(
+                        requestId = requestId,
+                        text = err.message ?: "API error aaya. Key aur internet check karo.",
+                        badge = ActionResultBadge("API Error", settings.provider.displayName, false),
+                        speakIfEnabled = false,
+                        aiMode = mode.label
+                    )
                 }
             }
         }
     }
 
+    private fun looksCurrentOrFactual(text: String): Boolean {
+        val lower = text.lowercase(java.util.Locale.getDefault())
+        return listOf("latest", "today", "news", "current", "score", "price", "who is", "kaun hai", "when", "date of", "capital", "exam date", "cutoff", "cut-off")
+            .any { lower.contains(it) }
+    }
+
     private fun appendAssistantMessage(
+        requestId: Long,
         text: String,
         badge: ActionResultBadge?,
-        speakIfEnabled: Boolean
+        speakIfEnabled: Boolean,
+        sourceName: String? = null,
+        sourceUrl: String? = null,
+        aiMode: String? = null
     ) {
+        if (requestId != requestCounter.get()) return
         val msg = ChatMessage(
             role = MessageRole.ASSISTANT,
             text = text,
-            actionBadge = badge
+            actionBadge = badge,
+            sourceName = sourceName,
+            sourceUrl = sourceUrl,
+            aiMode = aiMode
         )
         val id = db.insertMessage(msg)
         val saved = msg.copy(id = id)
@@ -269,8 +377,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun clearChat() {
+        stopGeneration()
         db.clearMessages()
-        voiceManager.stopSpeaking()
         _uiState.update { it.copy(messages = emptyList(), toastMessage = "Chat cleared") }
     }
 
@@ -331,32 +439,10 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun tryInstantSmartReply(raw: String, userName: String): String? {
+    private fun tryLocalConversationalOrUtility(raw: String, userName: String): String? {
         val lower = raw.trim().lowercase(java.util.Locale.getDefault())
         val namePart = if (userName.isNotBlank()) " $userName" else ""
         return when {
-            lower in listOf("hi", "hello", "hey", "namaste", "hlo", "hii", "helo") ->
-                "Namaste$namePart! Main My Laddoo hoon. Batao kya help chahiye?"
-            lower.contains("kaise ho") || lower.contains("kaisa hai") || lower.contains("how are you") ->
-                "Main bilkul mast hoon$namePart! Tum sunao, aaj kya kaam karna hai?"
-            lower.contains("tumhara naam") || lower.contains("who are you") || lower.contains("kaun ho") ->
-                "Main My Laddoo hoon — tumhara personal AI assistant!"
-            lower.contains("time kya") || lower == "time" || lower.contains("kitne baje") -> {
-                val t = java.text.SimpleDateFormat("hh:mm a", java.util.Locale.getDefault()).format(java.util.Date())
-                "Abhi time hua hai **$t**."
-            }
-            lower.contains("date kya") || lower.contains("aaj ki date") || lower.contains("kaun sa din") || lower == "date" -> {
-                val d = java.text.SimpleDateFormat("EEEE, d MMMM yyyy", java.util.Locale.getDefault()).format(java.util.Date())
-                "Aaj **$d** hai."
-            }
-            lower.contains("thanks") || lower.contains("thank you") || lower.contains("shukriya") ->
-                "Koi baat nahi$namePart! Hamesha tumhari help ke liye ready hoon."
-            lower.contains("bye") || lower.contains("good night") || lower.contains("so raha") || lower.contains("so rahi") ->
-                "Bye$namePart! Achhi neend lo, kal milte hain fresh energy ke saath."
-            lower.contains("good morning") || lower.contains("suprabhat") ->
-                "Good morning$namePart! Aaj ka din shandar ho — pehle paani piyo aur apna target set karo!"
-            lower.contains("motivat") || lower.contains("haar") || lower.contains("tired") || lower.contains("thak") ->
-                "Thoda rest le lo$namePart, phir wapas shuru karo. Chhoti-chhoti daily mehnat hi bade sapne poora karti hai — main tumhare saath hoon!"
             lower.startsWith("remember ") || lower.startsWith("yaad rakhna ") || lower.startsWith("yaad rakh ") -> {
                 val fact = raw.replace(Regex("(?i)^(remember|yaad rakhna|yaad rakh)\\s+(that|ki)?\\s*"), "").trim()
                 if (fact.isNotBlank()) {
@@ -365,15 +451,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     "Memory mein save kar diya: \"$fact\""
                 } else null
             }
-            lower.contains("skin") || lower.contains("irritat") || lower.contains("redness") || lower.contains("itch") ->
-                "Sensitive Skin Barrier Care (not medical diagnosis):\n1) Naye actives/fragranced products pause karo.\n2) Lukewarm water se gentle cleanser use karo.\n3) Simple fragrance-free barrier moisturizer lagao.\n4) Naya product hamesha patch test karo. Agar redness/itching badhe toh dermatologist se milo."
+            lower.contains("time kya") || lower == "time" || lower.contains("kitne baje") -> {
+                val t = java.text.SimpleDateFormat("hh:mm a", java.util.Locale.getDefault()).format(java.util.Date())
+                "Abhi time hua hai **$t**."
+            }
+            lower.contains("date kya") || lower.contains("aaj ki date") || lower.contains("kaun sa din") || lower == "date" -> {
+                val d = java.text.SimpleDateFormat("EEEE, d MMMM yyyy", java.util.Locale.getDefault()).format(java.util.Date())
+                "Aaj **$d** hai."
+            }
             lower.contains("nightly") || lower.contains("evening review") || lower.contains("aaj ka review") -> {
                 val hp = app.getSharedPreferences("laddoo_health_prefs", android.content.Context.MODE_PRIVATE)
                 val ep = app.getSharedPreferences("laddoo_exam_prefs", android.content.Context.MODE_PRIVATE)
                 "Nightly Review:\n• Study Streak: ${ep.getInt("streak", 0)} din\n• Study Timer Today: ${ep.getInt("pomo_minutes_today", 0)} min\n• Steps: ${hp.getInt("steps_today", 0)}\n• Water: ${hp.getInt("water_glasses", 0)}/8 glasses\n• Memories saved: ${_uiState.value.memories.size}"
             }
-            lower.contains("ssc") || lower.contains("upsc") || lower.contains("study plan") || lower.contains("padhai") ->
-                "SSC CGL 2027 (ASO CSS) Smart 4-Hour Plan:\n• 90m Quantitative Aptitude (Concept → Practice → PYQs)\n• 65m English Comprehension (Vocab + Reading + PYQs)\n• 40m Reasoning (Timed speed drill)\n• 30m General Awareness & Newspaper\n• 15m Typing Practice (27+ WPM)\n\nExams tab mein Pomodoro Timer, Flashcards & Mock Sprint ready hai!"
+            lower.contains("skin") && (lower.contains("irritat") || lower.contains("redness") || lower.contains("itch")) ->
+                "Sensitive Skin Barrier Care (not medical diagnosis):\n1) Naye actives/fragranced products pause karo.\n2) Lukewarm water se gentle cleanser use karo.\n3) Simple fragrance-free barrier moisturizer lagao.\n4) Patch test zaroor karo; persistent redness/itching ke liye dermatologist se milo."
+            !webSearchHelper.isSearchWorthy(raw) ->
+                "Main badhiya hoon$namePart! Tum batao, kya help chahiye?"
             lower.matches(Regex("""^\s*-?\d+(\.\d+)?\s*[+\-*/x]\s*-?\d+(\.\d+)?\s*$""")) -> {
                 val m = Regex("""^\s*(-?\d+(?:\.\d+)?)\s*([+\-*/x])\s*(-?\d+(?:\.\d+)?)\s*$""").find(lower)
                 if (m != null) {
@@ -412,18 +506,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             "Consistency hi jeet ki chaabi hai — aaj apna best do!"
 
         appendAssistantMessage(
+            requestId = requestCounter.incrementAndGet(),
             text = brief,
             badge = ActionResultBadge("Morning Brief", "Audio Ready", true),
-            speakIfEnabled = true
+            speakIfEnabled = true,
+            aiMode = "Briefing"
         )
     }
 
     fun solvePhotoDoubt(bitmap: android.graphics.Bitmap) {
+        val requestId = requestCounter.incrementAndGet()
         val stream = java.io.ByteArrayOutputStream()
         bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 78, stream)
         val base64 = android.util.Base64.encodeToString(stream.toByteArray(), android.util.Base64.NO_WRAP)
 
-        val userMsg = ChatMessage(role = MessageRole.USER, text = "📷 Photo doubt bheja — step by step solve karo!")
+        val userMsg = ChatMessage(role = MessageRole.USER, text = "📷 Photo doubt bheja — step by step solve karo!", aiMode = "Vision")
         val userId = db.insertMessage(userMsg)
         _uiState.update {
             it.copy(
@@ -434,23 +531,28 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val settings = _uiState.value.settings
-        viewModelScope.launch {
+        activeGenerationJob = viewModelScope.launch {
             val res = aiClient.solveImageWithGemini(
                 settings = settings,
                 jpegBase64 = base64,
                 prompt = "Solve this exam question or explain this image clearly step-by-step in simple Hinglish."
             )
+            if (requestId != requestCounter.get()) return@launch
             res.onSuccess { answer ->
                 appendAssistantMessage(
+                    requestId = requestId,
                     text = answer,
                     badge = ActionResultBadge("Photo Solved", "Gemini Vision", true),
-                    speakIfEnabled = settings.autoSpeak
+                    speakIfEnabled = settings.autoSpeak,
+                    aiMode = "Vision"
                 )
             }.onFailure { err ->
                 appendAssistantMessage(
-                    text = err.message ?: "Photo solve karne ke liye Settings mein free Google Gemini API key daalo.",
+                    requestId = requestId,
+                    text = err.message ?: "Photo solve karne ke liye Settings mein Google Gemini API key daalo.",
                     badge = ActionResultBadge("Vision Key Needed", "Settings -> Gemini", false),
-                    speakIfEnabled = false
+                    speakIfEnabled = false,
+                    aiMode = "Vision"
                 )
             }
         }
@@ -467,6 +569,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         super.onCleared()
+        activeGenerationJob?.cancel()
         voiceManager.release()
     }
 }
