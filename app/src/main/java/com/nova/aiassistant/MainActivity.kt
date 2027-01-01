@@ -13,8 +13,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
-import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.Hub
 import androidx.compose.material.icons.rounded.NoteAlt
+import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -27,16 +28,19 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nova.aiassistant.ui.MainViewModel
-import com.nova.aiassistant.ui.screens.ActionsScreen
+import com.nova.aiassistant.ui.screens.AiHubScreen
 import com.nova.aiassistant.ui.screens.ChatScreen
+import com.nova.aiassistant.ui.screens.ExamsScreen
 import com.nova.aiassistant.ui.screens.NotesScreen
 import com.nova.aiassistant.ui.screens.SettingsScreen
 import com.nova.aiassistant.ui.theme.NovaBg
@@ -64,11 +68,13 @@ private fun NovaMainScaffold(vm: MainViewModel = viewModel()) {
     val state by vm.uiState.collectAsState()
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
+    var hubRequestedUrl by remember { mutableStateOf<String?>(null) }
 
     val tabs = listOf(
         NavTab("Chat", Icons.Rounded.AutoAwesome),
+        NavTab("AI Hub", Icons.Rounded.Hub),
+        NavTab("Exams", Icons.Rounded.School),
         NavTab("Notes", Icons.Rounded.NoteAlt),
-        NavTab("Actions", Icons.Rounded.Bolt),
         NavTab("Settings", Icons.Rounded.Settings)
     )
 
@@ -99,7 +105,7 @@ private fun NovaMainScaffold(vm: MainViewModel = viewModel()) {
                         selected = selectedTab == index,
                         onClick = { selectedTab = index },
                         icon = { Icon(tab.icon, contentDescription = tab.label) },
-                        label = { Text(tab.label) },
+                        label = { Text(tab.label, fontSize = 11.sp, maxLines = 1) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = NovaCyan,
                             selectedTextColor = NovaCyan,
@@ -136,21 +142,34 @@ private fun NovaMainScaffold(vm: MainViewModel = viewModel()) {
                     onSpeakMessage = vm::speakMessage,
                     onStopSpeaking = vm::stopSpeaking,
                     onClearChat = vm::clearChat,
-                    onOpenSettings = { selectedTab = 3 }
+                    onOpenSettings = { selectedTab = 4 }
                 )
 
-                1 -> NotesScreen(
+                1 -> AiHubScreen(
+                    requestedUrl = hubRequestedUrl,
+                    onRequestedUrlConsumed = { hubRequestedUrl = null }
+                )
+
+                2 -> ExamsScreen(
+                    onOpenInHub = { url ->
+                        hubRequestedUrl = url
+                        selectedTab = 1
+                    },
+                    onAskChat = { prompt ->
+                        selectedTab = 0
+                        vm.sendMessage(prompt)
+                    },
+                    onSpeakText = vm::speakMessage
+                )
+
+                3 -> NotesScreen(
                     notes = state.notes,
                     onAddNote = vm::addNote,
                     onToggleDone = vm::toggleNote,
                     onDeleteNote = vm::deleteNote
                 )
 
-                2 -> ActionsScreen(
-                    onRunAction = vm::executeQuickAction
-                )
-
-                3 -> SettingsScreen(
+                4 -> SettingsScreen(
                     settings = state.settings,
                     memories = state.memories,
                     testStatus = state.testStatus,
