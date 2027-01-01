@@ -287,7 +287,7 @@ fun ChatScreen(
                                 strokeWidth = 2.dp
                             )
                             Spacer(Modifier.width(10.dp))
-                            Text("My Laddoo soch raha hai...", color = NovaTextSecondary, fontSize = 13.sp)
+                            Text("My Laddoo is thinking...", color = NovaTextSecondary, fontSize = 13.sp)
                         }
                     }
                 }
@@ -311,7 +311,7 @@ fun ChatScreen(
                 )
                 Spacer(Modifier.width(10.dp))
                 Text(
-                    text = state.partialVoiceText.ifBlank { "Sun raha hoon... bolo!" },
+                    text = state.partialVoiceText.ifBlank { "Listening... speak now!" },
                     color = NovaCyan,
                     fontSize = 13.sp
                 )
@@ -445,7 +445,7 @@ fun ChatScreen(
                     modifier = Modifier.background(NovaSurfaceHigh)
                 ) {
                     DropdownMenuItem(
-                        text = { Text("Camera se photo lo", color = NovaTextPrimary) },
+                        text = { Text("Take a photo", color = NovaTextPrimary) },
                         leadingIcon = { Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = NovaViolet) },
                         onClick = {
                             showAttachMenu = false
@@ -453,7 +453,7 @@ fun ChatScreen(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Gallery se photo chuno", color = NovaTextPrimary) },
+                        text = { Text("Choose from gallery", color = NovaTextPrimary) },
                         leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null, tint = NovaCyan) },
                         onClick = {
                             showAttachMenu = false
@@ -461,7 +461,7 @@ fun ChatScreen(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("File / PDF / TXT attach karo", color = NovaTextPrimary) },
+                        text = { Text("Attach file (PDF, TXT, CSV, JSON)", color = NovaTextPrimary) },
                         leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null, tint = NovaEmerald) },
                         onClick = {
                             showAttachMenu = false
@@ -478,8 +478,8 @@ fun ChatScreen(
                 onValueChange = onInputChange,
                 placeholder = {
                     Text(
-                        if (state.pendingAttachment != null) "Iske baare me puchho (ya direct send)..."
-                        else "Kuch bhi puchho ya command do...",
+                        if (state.pendingAttachment != null) "Ask about this attachment (or send directly)..."
+                        else "Ask anything or give a command...",
                         color = NovaTextSecondary,
                         fontSize = 14.sp
                     )
@@ -530,11 +530,11 @@ private fun EmptyChatWelcome(
     modifier: Modifier = Modifier
 ) {
     val suggestions = listOf(
-        "Torch on karo",
-        "YouTube kholo",
-        "Subah 7 baje ka alarm lagao",
-        "Note: Kal gym jana hai",
-        "Aaj ka productivity plan banao",
+        "Turn on flashlight",
+        "Open YouTube",
+        "Set alarm for 7 AM",
+        "Add note: Go to the gym tomorrow",
+        "Create a productivity plan for today",
         "Google search latest AI news"
     )
 
@@ -548,7 +548,7 @@ private fun EmptyChatWelcome(
         NovaOrb(active = true, size = 84.dp)
         Spacer(Modifier.height(20.dp))
         Text(
-            text = if (userName.isNotBlank()) "Namaste, $userName!" else "Namaste! Main My Laddoo hoon",
+            text = if (userName.isNotBlank()) "Hello, $userName!" else "Hello! I'm My Laddoo",
             color = NovaTextPrimary,
             fontSize = 24.sp,
             fontWeight = FontWeight.Bold,
@@ -556,7 +556,7 @@ private fun EmptyChatWelcome(
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = "Bolo ya type karo — sawaal, notes, alarm, torch, apps, sab kuch yahin se handle hoga.",
+            text = "Type or speak — ask questions, save notes, set alarms, toggle torch, or open apps.",
             color = NovaTextSecondary,
             fontSize = 14.sp,
             textAlign = TextAlign.Center
