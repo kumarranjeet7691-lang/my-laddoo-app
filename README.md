@@ -46,4 +46,4 @@ A native **Kotlin + Jetpack Compose + Material 3** personal AI assistant app for
 
 > **Free-tier note:** Free provider quotas can change, are limited by each provider/account/model, and are not unlimited. My Laddoo does not silently switch to a paid provider.
 >
-> **Security:** API keys are encrypted at rest with Google Tink AES-256-GCM using an Android Keystore-backed key. If encryption cannot initialize, the app refuses to save the key in plaintext. A key entered directly into a mobile app can still be extracted from a compromised device; use a backend proxy with server-held provider keys before public distribution.
+> **Security:** Each provider has a separate saved API-key slot; keys are encrypted at rest with Google Tink AES-256-GCM using an Android Keystore-backed key. If encryption cannot initialize, the app refuses to save the key in plaintext. A key entered directly into a mobile app can still be extracted from a compromised device; use a backend proxy with server-held provider keys before public distribution.
