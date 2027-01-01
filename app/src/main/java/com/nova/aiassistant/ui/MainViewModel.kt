@@ -51,7 +51,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private var lastPartialExecutedAt: Long = 0L
     private var lastPartialCommandText: String = ""
 
-    private val voiceManager = VoiceManager(
+    private val voiceManager: VoiceManager = VoiceManager(
         context = application,
         onSpeechResult = { text ->
             val now = System.currentTimeMillis()
