@@ -146,6 +146,22 @@ private fun NovaMainScaffold(
         }
     }
 
+    val galleryLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri ->
+        if (uri != null) {
+            vm.onAttachmentSelected(uri)
+        }
+    }
+
+    val fileLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            vm.onAttachmentSelected(uri)
+        }
+    }
+
     val notifPermLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { _ -> }
@@ -230,6 +246,13 @@ private fun NovaMainScaffold(
                         if (hasCam) cameraLauncher.launch(null)
                         else cameraPermLauncher.launch(Manifest.permission.CAMERA)
                     },
+                    onPickPhotoClick = {
+                        galleryLauncher.launch("image/*")
+                    },
+                    onPickFileClick = {
+                        fileLauncher.launch(arrayOf("application/pdf", "text/*", "application/json"))
+                    },
+                    onRemoveAttachment = vm::clearPendingAttachment,
                     onOpenSettings = { selectedTab = 4 }
                 )
 
