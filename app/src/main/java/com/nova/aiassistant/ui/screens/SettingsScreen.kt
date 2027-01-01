@@ -46,6 +46,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nova.aiassistant.ai.ProviderCapabilityRegistry
 import com.nova.aiassistant.data.AiProvider
 import com.nova.aiassistant.data.AppSettings
 import com.nova.aiassistant.data.MemoryFact
@@ -150,6 +151,19 @@ fun SettingsScreen(
                     Spacer(Modifier.height(6.dp))
                 }
 
+                Spacer(Modifier.height(6.dp))
+                val caps = ProviderCapabilityRegistry.forProvider(provider).activeLabels().joinToString(" • ")
+                Text(
+                    text = "Supported: $caps",
+                    color = NovaEmerald,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = "🔐 API key encrypted at rest (Google Tink / Android Keystore)",
+                    color = NovaTextSecondary,
+                    fontSize = 10.sp
+                )
                 Spacer(Modifier.height(6.dp))
                 OutlinedTextField(
                     value = apiKey,
