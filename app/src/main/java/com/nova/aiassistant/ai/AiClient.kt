@@ -69,7 +69,7 @@ class AiClient {
             executeWithRetry {
                 when (settings.provider) {
                     AiProvider.GEMINI -> callGemini(settings, systemPrompt, cleanHistory, userMessage, temp, maxTokens)
-                    AiProvider.DEEPSEEK, AiProvider.QWEN, AiProvider.GROQ, AiProvider.OPENAI ->
+                    AiProvider.DEEPSEEK, AiProvider.QWEN, AiProvider.GROQ, AiProvider.OPENROUTER, AiProvider.OPENAI ->
                         callOpenAiCompatible(settings, systemPrompt, cleanHistory, userMessage, temp, maxTokens)
                 }
             }
@@ -330,9 +330,14 @@ class AiClient {
             put("max_tokens", maxTokens)
         }
 
-        val request = Request.Builder()
+        val reqBuilder = Request.Builder()
             .url(url)
             .addHeader("Authorization", "Bearer ${settings.apiKey.trim()}")
+        if (settings.provider == AiProvider.OPENROUTER) {
+            reqBuilder.addHeader("HTTP-Referer", "https://github.com/kumarranjeet7691-lang/my-laddoo-app")
+            reqBuilder.addHeader("X-Title", "My Laddoo")
+        }
+        val request = reqBuilder
             .post(payload.toString().toRequestBody(jsonMediaType))
             .build()
 

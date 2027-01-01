@@ -69,5 +69,14 @@ object ProviderCapabilityRegistry {
             reasoning = false,
             fileProcessing = false
         )
+        AiProvider.OPENROUTER -> ProviderCapabilities(
+            text = true,
+            imageVision = false,
+            audioInput = false,
+            streaming = true,
+            toolCalling = false,
+            reasoning = true,
+            fileProcessing = false
+        )
     }
 }
