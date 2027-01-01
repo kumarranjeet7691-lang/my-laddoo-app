@@ -96,8 +96,15 @@ class ActionExecutor(
                 } else null
             }
 
-            lower.startsWith("search ") || lower.startsWith("google ") -> {
-                val query = input.substringAfter(" ").trim()
+            lower.startsWith("search ") ||
+                lower.startsWith("google ") ||
+                lower.contains(" search karo") ||
+                lower.contains(" search kro") ||
+                lower.contains("google pe ") -> {
+                val query = input.trim()
+                    .replace(Regex("(?i)^(google|search)\\s+(pe|par|for|karo|kro)?\\s*"), "")
+                    .replace(Regex("(?i)\\s+(search karo|search kro|google karo)$"), "")
+                    .trim()
                 if (query.isNotBlank()) {
                     val badge = execute(JSONObject().put("type", "search").put("query", query))
                     Pair("Google pe \"$query\" search kar raha hoon.", badge)
@@ -259,11 +266,19 @@ class ActionExecutor(
     }
 
     private fun webSearch(query: String): ActionResultBadge {
-        val encoded = URLEncoder.encode(query.trim(), "UTF-8")
+        val clean = query.trim()
+        val encoded = URLEncoder.encode(clean, "UTF-8")
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=$encoded"))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(intent)
-        return ActionResultBadge("Web Search", query.trim(), true)
+        val started = runCatching {
+            context.startActivity(intent)
+            true
+        }.getOrDefault(false)
+        return if (started) {
+            ActionResultBadge("Web Search", clean, true)
+        } else {
+            ActionResultBadge("Browser Not Found", "Could not open Google search", false)
+        }
     }
 
     private fun openUrl(rawUrl: String): ActionResultBadge {
