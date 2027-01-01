@@ -267,26 +267,22 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     val replyText = if (mode == AiMode.DEEP_RESEARCH) {
                         "## Research Summary: ${webAnswer.title}\n\n${webAnswer.summary}\n\n**Source:** ${webAnswer.source}\n**Retrieved:** ${webAnswer.retrievedAt}\n\n*Note: Single-source summary shown (no AI API key configured). Add a Gemini/DeepSeek/Qwen key in Settings for multi-step AI analysis.*"
                     } else {
-                        "${webAnswer.title}\n\n${webAnswer.summary}"
-                    }
+                    val searchFailed = forceWeb && webSearchHelper.isSearchWorthy(text)
                     appendAssistantMessage(
                         requestId = requestId,
-                        text = replyText,
-                        badge = ActionResultBadge(webAnswer.source, "Retrieved ${webAnswer.retrievedAt}", true),
-                        speakIfEnabled = fromVoice,
-                        sourceName = webAnswer.source,
-                        sourceUrl = webAnswer.url,
-                        aiMode = mode.label
-                    )
-                } else {
-                    appendAssistantMessage(
-                        requestId = requestId,
-                        text = "Maine tumhara message samjha: \"$text\".\n\nFull AI conversation ke liye Settings > Provider mein apni free-tier provider API key add karo.\n\nAbhi bina key ke offline commands, notes, basic study guidance aur supported local tools use kar sakte ho. Latest information ke liye Web Search mode ek online lookup try karega.",
-                        badge = ActionResultBadge("No API Key", "Settings → Provider", false),
+                        text = if (searchFailed) {
+                            "Is query ke liye verified quick-search result nahi mila. Query ko chhota ya zyada specific karke dobara try karo. Main bina source ke ise researched answer nahi bataunga."
+                        } else {
+                            "Maine tumhara message samjha: \"$text\".\\n\\nFull AI conversation ke liye Settings > Provider mein apni free-tier provider API key add karo.\\n\\nAbhi bina key ke offline commands, notes, basic study guidance aur supported local tools use kar sakte ho."
+                        },
+                        badge = if (searchFailed) {
+                            ActionResultBadge("No Search Result", "No relevant source was retrieved", false)
+                        } else {
+                            ActionResultBadge("No API Key", "Settings → Provider", false)
+                        },
                         speakIfEnabled = fromVoice,
                         aiMode = mode.label
-                    )
-                }
+                    )                }
             }
             return
         }
