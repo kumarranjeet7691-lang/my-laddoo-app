@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.nova.aiassistant.NovaApp
 import com.nova.aiassistant.actions.ActionExecutor
 import com.nova.aiassistant.ai.AiClient
+import com.nova.aiassistant.ai.OfflineStudyCoach
 import com.nova.aiassistant.ai.WebAnswer
 import com.nova.aiassistant.ai.WebSearchHelper
 import com.nova.aiassistant.data.ActionResultBadge
@@ -260,7 +261,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     appendAssistantMessage(
                         requestId = requestId,
-                        text = "Maine tumhara message samjha: \"$text\".\n\nFull natural AI conversation ke liye **Settings** mein apni **DeepSeek / Qwen / Gemini / Groq / OpenAI** API key add karo.\n*(Google sirf tabhi khulega jab tum khud \"Google pe ... search karo\" bologe.)*",
+                        text = "Maine tumhara message samjha: \"$text\".\n\nFull AI conversation ke liye Settings > Provider mein apni free-tier provider API key add karo.\n\nAbhi bina key ke offline commands, notes, basic study guidance aur supported local tools use kar sakte ho. Latest information ke liye Web Search mode ek online lookup try karega.",
                         badge = ActionResultBadge("No API Key", "Settings → Provider", false),
                         speakIfEnabled = fromVoice,
                         aiMode = mode.label
@@ -450,7 +451,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun tryLocalConversationalOrUtility(raw: String, userName: String): String? {
         val lower = raw.trim().lowercase(java.util.Locale.getDefault())
         val namePart = if (userName.isNotBlank()) " $userName" else ""
+        val examPrefs = app.getSharedPreferences("laddoo_exam_prefs", android.content.Context.MODE_PRIVATE)
+        val targetExam = examPrefs.getString("target_exam", "SSC CGL") ?: "SSC CGL"
+        val offlineStudyResponse = OfflineStudyCoach.responseFor(raw, targetExam)
         return when {
+            offlineStudyResponse != null -> offlineStudyResponse
             lower.startsWith("remember ") || lower.startsWith("yaad rakhna ") || lower.startsWith("yaad rakh ") -> {
                 val fact = raw.replace(Regex("(?i)^(remember|yaad rakhna|yaad rakh)\\s+(that|ki)?\\s*"), "").trim()
                 if (fact.isNotBlank()) {
