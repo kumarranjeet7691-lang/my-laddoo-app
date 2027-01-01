@@ -45,7 +45,7 @@ import com.nova.aiassistant.ui.theme.NovaViolet
 
 @Composable
 fun AppLockScreen(
-    correctPin: String,
+    verifyPin: (String) -> Boolean,
     onUnlocked: () -> Unit
 ) {
     var entered by remember { mutableStateOf("") }
@@ -56,7 +56,7 @@ fun AppLockScreen(
             wrongError = false
             entered += d
             if (entered.length == 4) {
-                if (entered == correctPin) {
+                if (verifyPin(entered)) {
                     onUnlocked()
                 } else {
                     wrongError = true
