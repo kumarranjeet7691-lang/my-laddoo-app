@@ -171,9 +171,9 @@ private fun NovaMainScaffold(
     }
 
     Scaffold(
-        containerColor = NovaBg,
+        containerColor = androidx.compose.material3.MaterialTheme.colorScheme.background,
         bottomBar = {
-            NavigationBar(containerColor = NovaSurface) {
+            NavigationBar(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.surface) {
                 tabs.forEachIndexed { index, tab ->
                     NavigationBarItem(
                         selected = selectedTab == index,
@@ -181,11 +181,11 @@ private fun NovaMainScaffold(
                         icon = { Icon(tab.icon, contentDescription = tab.label) },
                         label = { Text(tab.label, fontSize = 11.sp, maxLines = 1) },
                         colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = NovaCyan,
-                            selectedTextColor = NovaCyan,
-                            unselectedIconColor = NovaTextSecondary,
-                            unselectedTextColor = NovaTextSecondary,
-                            indicatorColor = NovaSurfaceHigh
+                            selectedIconColor = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                            selectedTextColor = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                            unselectedIconColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                            unselectedTextColor = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                            indicatorColor = androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant
                         )
                     )
                 }
