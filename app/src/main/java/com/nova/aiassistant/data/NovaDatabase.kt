@@ -18,7 +18,10 @@ class NovaDatabase(context: Context) :
                 timestamp INTEGER NOT NULL,
                 badge_label TEXT,
                 badge_detail TEXT,
-                badge_success INTEGER
+                badge_success INTEGER,
+                source_name TEXT,
+                source_url TEXT,
+                ai_mode TEXT
             )
             """.trimIndent()
         )
@@ -44,11 +47,15 @@ class NovaDatabase(context: Context) :
         )
     }
 
+    /**
+     * Non-destructive migration: preserves ALL existing user chats, notes, and memories.
+     */
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        db.execSQL("DROP TABLE IF EXISTS $TABLE_MESSAGES")
-        db.execSQL("DROP TABLE IF EXISTS $TABLE_NOTES")
-        db.execSQL("DROP TABLE IF EXISTS $TABLE_MEMORY")
-        onCreate(db)
+        if (oldVersion < 2) {
+            runCatching { db.execSQL("ALTER TABLE $TABLE_MESSAGES ADD COLUMN source_name TEXT") }
+            runCatching { db.execSQL("ALTER TABLE $TABLE_MESSAGES ADD COLUMN source_url TEXT") }
+            runCatching { db.execSQL("ALTER TABLE $TABLE_MESSAGES ADD COLUMN ai_mode TEXT") }
+        }
     }
 
     // ---- Messages ----
@@ -56,7 +63,7 @@ class NovaDatabase(context: Context) :
         val list = mutableListOf<ChatMessage>()
         val db = readableDatabase
         db.rawQuery(
-            "SELECT id, role, text, timestamp, badge_label, badge_detail, badge_success FROM $TABLE_MESSAGES ORDER BY timestamp ASC, id ASC",
+            "SELECT id, role, text, timestamp, badge_label, badge_detail, badge_success, source_name, source_url, ai_mode FROM $TABLE_MESSAGES ORDER BY timestamp ASC, id ASC",
             null
         ).use { c ->
             while (c.moveToNext()) {
@@ -74,7 +81,43 @@ class NovaDatabase(context: Context) :
                         role = MessageRole.fromValue(c.getString(1)),
                         text = c.getString(2),
                         timestamp = c.getLong(3),
-                        actionBadge = badge
+                        actionBadge = badge,
+                        sourceName = c.getString(7),
+                        sourceUrl = c.getString(8),
+                        aiMode = c.getString(9)
+                    )
+                )
+            }
+        }
+        return list
+    }
+
+    fun searchMessages(query: String): List<ChatMessage> {
+        val q = "%${query.trim()}%"
+        val list = mutableListOf<ChatMessage>()
+        readableDatabase.rawQuery(
+            "SELECT id, role, text, timestamp, badge_label, badge_detail, badge_success, source_name, source_url, ai_mode FROM $TABLE_MESSAGES WHERE text LIKE ? ORDER BY timestamp DESC",
+            arrayOf(q)
+        ).use { c ->
+            while (c.moveToNext()) {
+                val badgeLabel = c.getString(4)
+                val badge = if (!badgeLabel.isNullOrBlank()) {
+                    ActionResultBadge(
+                        label = badgeLabel,
+                        detail = c.getString(5) ?: "",
+                        success = c.getInt(6) == 1
+                    )
+                } else null
+                list.add(
+                    ChatMessage(
+                        id = c.getLong(0),
+                        role = MessageRole.fromValue(c.getString(1)),
+                        text = c.getString(2),
+                        timestamp = c.getLong(3),
+                        actionBadge = badge,
+                        sourceName = c.getString(7),
+                        sourceUrl = c.getString(8),
+                        aiMode = c.getString(9)
                     )
                 )
             }
@@ -90,8 +133,15 @@ class NovaDatabase(context: Context) :
             put("badge_label", message.actionBadge?.label)
             put("badge_detail", message.actionBadge?.detail)
             put("badge_success", if (message.actionBadge?.success == true) 1 else 0)
+            put("source_name", message.sourceName)
+            put("source_url", message.sourceUrl)
+            put("ai_mode", message.aiMode)
         }
         return writableDatabase.insert(TABLE_MESSAGES, null, values)
+    }
+
+    fun deleteMessage(id: Long) {
+        writableDatabase.delete(TABLE_MESSAGES, "id = ?", arrayOf(id.toString()))
     }
 
     fun clearMessages() {
@@ -173,7 +223,7 @@ class NovaDatabase(context: Context) :
 
     companion object {
         private const val DB_NAME = "nova_ai.db"
-        private const val DB_VERSION = 1
+        private const val DB_VERSION = 2
         private const val TABLE_MESSAGES = "messages"
         private const val TABLE_NOTES = "notes"
         private const val TABLE_MEMORY = "memory"

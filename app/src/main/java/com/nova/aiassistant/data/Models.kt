@@ -66,12 +66,27 @@ data class ActionResultBadge(
     val success: Boolean
 )
 
+enum class AiMode(val id: String, val label: String) {
+    SMART("smart", "Smart"),
+    THINKING("thinking", "Thinking"),
+    WEB_SEARCH("web", "Web Search"),
+    DEEP_RESEARCH("research", "Deep Research");
+
+    companion object {
+        fun fromId(id: String?): AiMode =
+            entries.firstOrNull { it.id == id } ?: SMART
+    }
+}
+
 data class ChatMessage(
     val id: Long = 0,
     val role: MessageRole,
     val text: String,
     val timestamp: Long = System.currentTimeMillis(),
-    val actionBadge: ActionResultBadge? = null
+    val actionBadge: ActionResultBadge? = null,
+    val sourceName: String? = null,
+    val sourceUrl: String? = null,
+    val aiMode: String? = null
 )
 
 data class NovaNote(
