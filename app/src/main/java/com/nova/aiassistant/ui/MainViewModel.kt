@@ -431,6 +431,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // ---- Settings ----
+    fun loadProviderApiKey(provider: com.nova.aiassistant.data.AiProvider): String =
+        prefs.loadApiKey(provider)
+
     fun saveSettings(newSettings: AppSettings) {
         try {
             prefs.saveSettings(newSettings)
