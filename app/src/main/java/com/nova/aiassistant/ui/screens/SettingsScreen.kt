@@ -470,11 +470,13 @@ fun SettingsScreen(
                                     "laddoo_expense_prefs",
                                     "laddoo_diary_prefs"
                                 )
-                                val keys = root.keys()
-                                while (keys.hasNext()) {
-                                    val name = keys.next()
-                                    if (name == "backup_version") continue
-                                    require(name in allowedSections) { "Backup contains an unsupported data section." }
+                                val sectionNames = root.keys().asSequence()
+                                    .filter { it != "backup_version" }
+                                    .toList()
+                                require(sectionNames.all { it in allowedSections }) {
+                                    "Backup contains an unsupported data section."
+                                }
+                                sectionNames.forEach { name ->
                                     val section = root.getJSONObject(name)
                                     val editor = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear()
                                     val sk = section.keys()
