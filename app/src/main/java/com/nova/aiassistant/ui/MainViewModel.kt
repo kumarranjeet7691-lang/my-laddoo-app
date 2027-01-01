@@ -210,8 +210,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         // 1. Check direct phone device commands first
+        // Offline command parsing executes a device action immediately. Always
+        // return after it succeeds so the same command is never also sent to the LLM
+        // and executed a second time from a generated action tag.
         val deviceAction = actionExecutor.tryOfflineCommand(text)
-        if (deviceAction != null && settings.apiKey.isBlank()) {
+        if (deviceAction != null) {
             refreshLocalLists()
             appendAssistantMessage(
                 requestId = requestId,
