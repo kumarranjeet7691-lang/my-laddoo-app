@@ -25,7 +25,9 @@
 - **Ktor** (`https://github.com/ktorio/ktor`): Skipped to avoid duplicating `OkHttp 4.12.0`.
 
 ## 3. Security Architecture
-- **API Keys at Rest:** Encrypted using **Google Tink** (`AES256_GCM`) backed by `android-keystore://my_laddoo_master_key`. Legacy plaintext keys are migrated automatically on load.
+- **API Keys at Rest:** Encrypted using **Google Tink** (`AES256_GCM`) backed by `android-keystore://my_laddoo_master_key`.
+- **Fail-Closed Storage:** Encryption failure never returns plaintext and never allows a new key to be saved unencrypted. If a legacy plaintext key cannot be migrated, the insecure stored value is removed and the user must enter the key again.
+- **Client-App Limitation:** Keystore-backed at-rest encryption does not make a provider key secret from a device owner or attacker who can inspect a compromised device/runtime. Public distribution should use a backend proxy with provider keys held server-side.
 - **Backup Protection:** `android:allowBackup="false"` prevents chats, API keys, health logs & skin diary from leaking into cloud backups.
 - **Production Backend Recommendation:** For public/Play Store distribution, deploy a Cloud Run backend holding `DEEPSEEK_API_KEY`, `QWEN_API_KEY`, `GEMINI_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY`, and `TAVILY_API_KEY` (never embed private keys in an APK).
 
