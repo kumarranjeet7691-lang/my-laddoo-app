@@ -8,6 +8,7 @@ import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import android.speech.tts.Voice
 import java.util.Locale
 import java.util.UUID
 
@@ -28,9 +29,10 @@ class VoiceManager(
     override fun onInit(status: Int) {
         if (status == TextToSpeech.SUCCESS) {
             ttsReady = true
-            tts?.language = currentLocale
-            // Slightly faster, crisp assistant voice
-            tts?.setSpeechRate(1.12f)
+            applyBestNaturalVoice(currentLocale)
+            // Natural, calm, human-like pacing instead of fast robotic speed
+            tts?.setSpeechRate(0.97f)
+            tts?.setPitch(1.02f)
             tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {
                     onSpeakingChanged(true)
@@ -48,10 +50,65 @@ class VoiceManager(
         }
     }
 
+    /**
+     * Picks the highest-quality natural/neural voice installed or streamable on the device
+     * for the requested locale (preferring Google's high-quality Indian voices).
+     */
+    private fun applyBestNaturalVoice(locale: Locale) {
+        val engine = tts ?: return
+        runCatching {
+            val allVoices = engine.voices.orEmpty()
+            val targetLang = locale.language.lowercase(Locale.ROOT)
+            val targetCountry = locale.country.lowercase(Locale.ROOT)
+
+            val bestVoice = allVoices
+                .filter { v ->
+                    v.locale.language.lowercase(Locale.ROOT) == targetLang &&
+                        !v.features.orEmpty().contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
+                }
+                .maxByOrNull { v -> scoreNaturalVoice(v, targetCountry) }
+
+            if (bestVoice != null) {
+                engine.voice = bestVoice
+            } else {
+                engine.language = locale
+            }
+        }.onFailure {
+            runCatching { engine.language = locale }
+        }
+    }
+
+    private fun scoreNaturalVoice(voice: Voice, preferredCountry: String): Int {
+        var score = 0
+        val name = voice.name.lowercase(Locale.ROOT)
+        val country = voice.locale.country.lowercase(Locale.ROOT)
+
+        // Exact region match (e.g., en-IN or hi-IN)
+        if (country == preferredCountry) score += 200
+        else if (country == "in") score += 150
+
+        // Prefer highest audio quality (neural / studio voices report QUALITY_VERY_HIGH / HIGH)
+        score += voice.quality
+
+        // Prefer natural/network-enhanced Google TTS voices over legacy compact offline voices
+        if (name.contains("neural") || name.contains("natural") || name.contains("wavenet")) score += 300
+        if (voice.isNetworkConnectionRequired || name.contains("network")) score += 120
+        if (name.contains("local") && voice.quality < Voice.QUALITY_HIGH) score -= 80
+
+        // Prefer warmer Google Indian voice variants when present
+        if (name.contains("ene") || name.contains("enc") || name.contains("hia") || name.contains("hid")) {
+            score += 60
+        }
+
+        // Lower latency tie-breaker
+        score -= (voice.latency / 100)
+        return score
+    }
+
     fun setLocale(localeTag: String) {
         currentLocale = Locale.forLanguageTag(localeTag)
         if (ttsReady) {
-            tts?.language = currentLocale
+            applyBestNaturalVoice(currentLocale)
         }
     }
 
@@ -136,12 +193,33 @@ class VoiceManager(
 
     fun speak(text: String) {
         if (!ttsReady || text.isBlank()) return
-        val clean = text
-            .replace(Regex("""\[\[ACTION:\{.*?\}\]\]"""), "")
-            .replace(Regex("""[*_`#]+"""), "")
-            .trim()
+        val clean = sanitizeForSpeech(text)
         if (clean.isEmpty()) return
+
+        // Switch smoothly to Hindi neural voice if the reply contains Devanagari script
+        val hasHindi = clean.any { it in '\u0900'..'\u097F' }
+        if (hasHindi) {
+            applyBestNaturalVoice(Locale("hi", "IN"))
+        } else {
+            applyBestNaturalVoice(currentLocale)
+        }
+
+        tts?.setSpeechRate(0.97f)
+        tts?.setPitch(1.02f)
         tts?.speak(clean, TextToSpeech.QUEUE_FLUSH, null, UUID.randomUUID().toString())
+    }
+
+    private fun sanitizeForSpeech(raw: String): String {
+        return raw
+            .replace(Regex("""\[\[ACTION:\{.*?\}\]\]"""), "")
+            .replace(Regex("""https?://\S+"""), "")
+            .replace(Regex("""\[(.*?)\]\((.*?)\)"""), "$1")
+            .replace(Regex("""[*_`#•|]+"""), " ")
+            .replace(Regex("""[\uD83C-\uDBFF\uDC00-\uDFFF]+"""), "")
+            .replace(Regex("""[✅❌⚠🔥💡📌🎯📷📎🖼📄🔊]"""), "")
+            .replace(Regex("""\n+"""), ". ")
+            .replace(Regex("""\s{2,}"""), " ")
+            .trim()
     }
 
     fun stopSpeaking() {
