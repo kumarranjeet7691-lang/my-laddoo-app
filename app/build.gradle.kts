@@ -12,8 +12,8 @@ android {
         applicationId = "com.nova.aiassistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 13
-        versionName = "13.0.0"
+        versionCode = 14
+        versionName = "14.0.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -65,6 +65,11 @@ dependencies {
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
+
+    // My Laddoo 2.0 vetted stable integrations (Apache-2.0)
+    implementation("io.coil-kt:coil-compose:2.7.0")
+    implementation("com.airbnb.android:lottie-compose:6.5.2")
+    implementation("com.google.crypto.tink:tink-android:1.15.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
 }
