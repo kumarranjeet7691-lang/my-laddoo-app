@@ -5,7 +5,7 @@ A native **Kotlin + Jetpack Compose + Material 3** personal AI assistant app for
 ## Features
 
 - **Multi-Provider AI Brain**
-  - **Google Gemini** (`gemini-2.5-flash` default)
+  - **Google Gemini** (`gemini-3.5-flash-lite` default)
   - **Groq** (`llama-3.3-70b-versatile` default — ultra fast)
   - **OpenAI / Any OpenAI-Compatible API** (`gpt-4o-mini` or custom URL/model)
 - **Voice Input & Spoken Replies**
