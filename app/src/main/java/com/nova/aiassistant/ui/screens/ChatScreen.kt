@@ -134,7 +134,7 @@ fun ChatScreen(
                         letterSpacing = 1.sp
                     )
                     val dotColor = when (state.status) {
-                        AssistantStatus.READY -> NovaEmerald
+                        AssistantStatus.READY, AssistantStatus.READY_ONLINE -> NovaEmerald
                         AssistantStatus.LISTENING -> NovaCyan
                         AssistantStatus.THINKING -> NovaViolet
                         AssistantStatus.SPEAKING -> NovaCyan
@@ -174,31 +174,7 @@ fun ChatScreen(
             }
         }
 
-        // Offline API Key Banner
-        AnimatedVisibility(visible = state.settings.apiKey.isBlank()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color(0xFF1F1B0E))
-                    .clickable { onOpenSettings() }
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = "Offline mode active. Full AI ke liye API key add karo.",
-                    color = NovaAmber,
-                    fontSize = 12.sp,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = "Setup →",
-                    color = NovaCyan,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            }
-        }
+        // Subtle tip removed so chat looks clean; users can still add an AI key in Settings anytime.
 
         // Chat Body
         if (state.messages.isEmpty()) {
