@@ -3,8 +3,8 @@ package com.nova.aiassistant.security
 import android.content.Context
 import android.util.Base64
 import com.google.crypto.tink.Aead
+import com.google.crypto.tink.KeyTemplates
 import com.google.crypto.tink.aead.AeadConfig
-import com.google.crypto.tink.aead.PredefinedAeadParameters
 import com.google.crypto.tink.integration.android.AndroidKeysetManager
 
 /**
@@ -16,7 +16,7 @@ class SecureKeyStore(context: Context) {
         AeadConfig.register()
         val keysetHandle = AndroidKeysetManager.Builder()
             .withSharedPref(context, KEYSET_NAME, PREF_FILE)
-            .withKeyTemplate(PredefinedAeadParameters.AES256_GCM)
+            .withKeyTemplate(KeyTemplates.get("AES256_GCM"))
             .withMasterKeyUri(MASTER_KEY_URI)
             .build()
             .keysetHandle
