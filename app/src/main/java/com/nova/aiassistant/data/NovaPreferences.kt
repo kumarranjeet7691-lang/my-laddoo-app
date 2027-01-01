@@ -12,11 +12,18 @@ class NovaPreferences(context: Context) {
     fun loadSettings(): AppSettings {
         val provider = AiProvider.fromId(prefs.getString(KEY_PROVIDER, AiProvider.DEEPSEEK.id))
         val storedKey = prefs.getString(KEY_API_KEY, "") ?: ""
-        val plainKey = secureStore.decrypt(storedKey)
+        var plainKey = secureStore.decrypt(storedKey)
 
-        // Transparently upgrade any legacy plaintext API key to Tink AES-256-GCM encryption
+        // Migrate legacy plaintext only after encryption succeeds. If secure storage is
+        // unavailable, remove the insecure legacy value and require the user to re-enter it.
         if (plainKey.isNotBlank() && !secureStore.isEncrypted(storedKey)) {
-            prefs.edit().putString(KEY_API_KEY, secureStore.encrypt(plainKey)).apply()
+            val encrypted = runCatching { secureStore.encrypt(plainKey) }.getOrNull()
+            if (encrypted != null && secureStore.isEncrypted(encrypted)) {
+                prefs.edit().putString(KEY_API_KEY, encrypted).apply()
+            } else {
+                prefs.edit().remove(KEY_API_KEY).apply()
+                plainKey = ""
+            }
         }
 
         return AppSettings(
