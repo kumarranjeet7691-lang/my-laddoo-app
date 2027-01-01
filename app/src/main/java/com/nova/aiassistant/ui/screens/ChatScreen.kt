@@ -31,6 +31,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteSweep
@@ -39,6 +40,7 @@ import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.NoteAlt
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -96,6 +98,8 @@ fun ChatScreen(
     onStopSpeaking: () -> Unit,
     onClearChat: () -> Unit,
     onOpenNotes: () -> Unit = {},
+    onMorningBrief: () -> Unit = {},
+    onCameraClick: () -> Unit = {},
     onOpenSettings: () -> Unit
 ) {
     val listState = rememberLazyListState()
@@ -159,6 +163,13 @@ fun ChatScreen(
                 }
             }
             Row {
+                IconButton(onClick = onMorningBrief) {
+                    Icon(
+                        Icons.Rounded.WbSunny,
+                        contentDescription = "Morning Brief",
+                        tint = NovaAmber
+                    )
+                }
                 IconButton(onClick = onOpenNotes) {
                     Icon(
                         Icons.Rounded.NoteAlt,
@@ -274,7 +285,7 @@ fun ChatScreen(
             Box(
                 modifier = Modifier
                     .scale(pulseScale)
-                    .size(48.dp)
+                    .size(44.dp)
                     .clip(CircleShape)
                     .background(
                         if (state.isListening) Brush.linearGradient(listOf(NovaCyan, NovaViolet))
@@ -295,7 +306,25 @@ fun ChatScreen(
                 )
             }
 
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(6.dp))
+
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(NovaSurfaceHigh)
+                    .border(1.dp, NovaBorder, CircleShape)
+                    .clickable { onCameraClick() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.CameraAlt,
+                    contentDescription = "Photo Doubt Solver",
+                    tint = NovaViolet
+                )
+            }
+
+            Spacer(Modifier.width(6.dp))
 
             OutlinedTextField(
                 value = state.inputText,
