@@ -176,7 +176,7 @@ class AiClient {
 
         val modeDirective = when (mode) {
             AiMode.SMART -> "Mode: SMART. Answer directly, naturally, and concisely in the user's language (Hindi/English/Hinglish)."
-            AiMode.THINKING -> "Mode: THINKING. Reason carefully step-by-step before giving a clear final conclusion. Verify math and logic carefully."
+            AiMode.THINKING -> "Mode: THINKING. Think carefully and verify the result internally. Do not reveal private chain-of-thought; provide a concise conclusion with useful steps, calculations, assumptions, and checks."
             AiMode.WEB_SEARCH -> "Mode: WEB SEARCH. Ground factual claims strictly in the retrieved web context below. Clearly distinguish retrieved facts from your explanation. Never invent URLs."
             AiMode.DEEP_RESEARCH -> "Mode: DEEP RESEARCH. Break the question into structured sections: Summary, Key Findings, Analysis/Comparison, Caveats/Limitations, and Next Steps. Cite only provided sources."
         }
