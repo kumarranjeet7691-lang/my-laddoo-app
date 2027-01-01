@@ -154,6 +154,16 @@ fun ExamsScreen(
     }
     var cardIndex by remember { mutableIntStateOf(0) }
     var cardFlipped by remember { mutableStateOf(false) }
+    var errorNotebook by remember {
+        val raw = prefs.getString("error_notebook_lines", "") ?: ""
+        mutableStateOf(raw.split("||").filter { it.isNotBlank() })
+    }
+    var revisionItems by remember {
+        val raw = prefs.getString("smart_revision_lines", "") ?: ""
+        mutableStateOf(raw.split("||").filter { it.isNotBlank() })
+    }
+    var revTopicInput by remember { mutableStateOf("") }
+    var lastMockSummary by remember { mutableStateOf(prefs.getString("last_mock_summary", "") ?: "") }
     val typingPassage = "Consistent daily effort transforms ordinary preparation into extraordinary results toward SSC CGL 2027 Assistant Section Officer in Central Secretariat Service."
     var typingInput by remember { mutableStateOf("") }
     var typingStartMs by remember { mutableStateOf(0L) }
@@ -199,7 +209,16 @@ fun ExamsScreen(
                     bestMockScore = mockScore
                     prefs.edit().putInt("best_mock_score", bestMockScore).apply()
                 }
-                Toast.makeText(context, "Time Up! Score: $mockScore / $mockAnswered", Toast.LENGTH_LONG).show()
+                val accPct = if (mockAnswered > 0) ((mockScore.toFloat() / mockAnswered) * 100).toInt() else 0
+                val reason = when {
+                    mockAnswered == 0 -> "Koi question attempt nahi kiya — speed badhao!"
+                    accPct >= 80 -> "Strong accuracy! Ab speed aur time management pe focus karo."
+                    accPct >= 50 -> "Mixed accuracy — silly mistakes & Error Notebook revise karo."
+                    else -> "Concept gap lag raha hai — basic lecture + 1-3-7 revision karo."
+                }
+                lastMockSummary = "Score: $mockScore/$mockAnswered ($accPct%) • $reason"
+                prefs.edit().putString("last_mock_summary", lastMockSummary).apply()
+                Toast.makeText(context, "Time Up! Score: $mockScore / $mockAnswered ($accPct%)", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -584,6 +603,14 @@ fun ExamsScreen(
                                     mockAnswered += 1
                                     if (idx == currentQuiz.correctIndex) mockScore += 1
                                 }
+                                if (idx != currentQuiz.correctIndex) {
+                                    val entry = "${currentQuiz.exam}: ${currentQuiz.question} → Ans: ${currentQuiz.options[currentQuiz.correctIndex]}"
+                                    if (!errorNotebook.contains(entry)) {
+                                        val next = (listOf(entry) + errorNotebook).take(40)
+                                        errorNotebook = next
+                                        prefs.edit().putString("error_notebook_lines", next.joinToString("||")).apply()
+                                    }
+                                }
                             }
                             .padding(horizontal = 12.dp, vertical = 10.dp)
                     )
@@ -706,6 +733,104 @@ fun ExamsScreen(
                                 }
                             }
                         }
+                    }
+                }
+            }
+
+            // Mock Analyser + Smart Revision (1, 3, 7 Day) + Auto Error Notebook
+            if (lastMockSummary.isNotBlank()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(androidx.compose.material3.MaterialTheme.colorScheme.surface)
+                        .border(1.dp, NovaAmber.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+                        .padding(14.dp)
+                ) {
+                    Text("Mock Analyser (Latest)", color = NovaAmber, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(lastMockSummary, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface, fontSize = 12.sp)
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(androidx.compose.material3.MaterialTheme.colorScheme.surface)
+                    .border(1.dp, androidx.compose.material3.MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Smart Revision (1 • 3 • 7 Day Rule)", color = androidx.compose.material3.MaterialTheme.colorScheme.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("Aaj jo topic padho add karo — 1, 3 aur 7 din baad revision dates ban jayengi!", color = NovaTextSecondary, fontSize = 10.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = revTopicInput,
+                        onValueChange = { revTopicInput = it },
+                        placeholder = { Text("e.g. Percentage / Article 21", fontSize = 12.sp) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        "Add",
+                        color = Color(0xFF041118),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(androidx.compose.material3.MaterialTheme.colorScheme.primary)
+                            .clickable {
+                                if (revTopicInput.isNotBlank()) {
+                                    val fmt = SimpleDateFormat("d MMM", Locale.getDefault())
+                                    val c1 = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1) }
+                                    val c3 = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 3) }
+                                    val c7 = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 7) }
+                                    val line = "${revTopicInput.trim()} → D1:${fmt.format(c1.time)} • D3:${fmt.format(c3.time)} • D7:${fmt.format(c7.time)}"
+                                    val next = (listOf(line) + revisionItems).take(25)
+                                    revisionItems = next
+                                    prefs.edit().putString("smart_revision_lines", next.joinToString("||")).apply()
+                                    revTopicInput = ""
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                    )
+                }
+                revisionItems.take(6).forEach { item ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("↻ $item", color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        Text("✕", color = NovaRose, fontSize = 11.sp, modifier = Modifier.clickable {
+                            val next = revisionItems - item
+                            revisionItems = next
+                            prefs.edit().putString("smart_revision_lines", next.joinToString("||")).apply()
+                        })
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(androidx.compose.material3.MaterialTheme.colorScheme.surface)
+                    .border(1.dp, NovaRose.copy(alpha = 0.4f), RoundedCornerShape(18.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("Error Notebook (${errorNotebook.size})", color = NovaRose, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    if (errorNotebook.isNotEmpty()) {
+                        Text("Clear", color = NovaTextSecondary, fontSize = 11.sp, modifier = Modifier.clickable {
+                            errorNotebook = emptyList()
+                            prefs.edit().putString("error_notebook_lines", "").apply()
+                        })
+                    }
+                }
+                if (errorNotebook.isEmpty()) {
+                    Text("Quiz/Mock mein jo bhi galti hogi, wo apne aap yahan save ho jayegi!", color = NovaTextSecondary, fontSize = 11.sp)
+                } else {
+                    errorNotebook.take(8).forEach { err ->
+                        Text("• $err", color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface, fontSize = 11.sp)
                     }
                 }
             }
