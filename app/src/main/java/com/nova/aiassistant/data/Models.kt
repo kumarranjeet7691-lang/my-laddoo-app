@@ -1,0 +1,94 @@
+package com.nova.aiassistant.data
+
+enum class AiProvider(
+    val id: String,
+    val displayName: String,
+    val defaultModel: String,
+    val defaultBaseUrl: String,
+    val keyHint: String
+) {
+    GEMINI(
+        id = "gemini",
+        displayName = "Google Gemini",
+        defaultModel = "gemini-2.5-flash",
+        defaultBaseUrl = "https://generativelanguage.googleapis.com",
+        keyHint = "AIza..."
+    ),
+    GROQ(
+        id = "groq",
+        displayName = "Groq (Ultra Fast)",
+        defaultModel = "llama-3.3-70b-versatile",
+        defaultBaseUrl = "https://api.groq.com/openai/v1",
+        keyHint = "gsk_..."
+    ),
+    OPENAI(
+        id = "openai",
+        displayName = "OpenAI / Custom",
+        defaultModel = "gpt-4o-mini",
+        defaultBaseUrl = "https://api.openai.com/v1",
+        keyHint = "sk-..."
+    );
+
+    companion object {
+        fun fromId(id: String?): AiProvider =
+            entries.firstOrNull { it.id == id } ?: GEMINI
+    }
+}
+
+enum class MessageRole(val value: String) {
+    USER("user"),
+    ASSISTANT("assistant"),
+    SYSTEM("system");
+
+    companion object {
+        fun fromValue(v: String): MessageRole =
+            entries.firstOrNull { it.value == v } ?: ASSISTANT
+    }
+}
+
+data class ActionResultBadge(
+    val label: String,
+    val detail: String,
+    val success: Boolean
+)
+
+data class ChatMessage(
+    val id: Long = 0,
+    val role: MessageRole,
+    val text: String,
+    val timestamp: Long = System.currentTimeMillis(),
+    val actionBadge: ActionResultBadge? = null
+)
+
+data class NovaNote(
+    val id: Long = 0,
+    val title: String,
+    val content: String,
+    val isDone: Boolean = false,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+data class MemoryFact(
+    val id: Long = 0,
+    val fact: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
+
+data class AppSettings(
+    val provider: AiProvider = AiProvider.GEMINI,
+    val apiKey: String = "",
+    val model: String = AiProvider.GEMINI.defaultModel,
+    val baseUrl: String = AiProvider.GEMINI.defaultBaseUrl,
+    val voiceLocale: String = "en-IN",
+    val autoSpeak: Boolean = true,
+    val userName: String = "",
+    val customInstructions: String = "Reply naturally in Hinglish unless I ask in pure Hindi or English. Be sharp, helpful, and concise."
+)
+
+enum class AssistantStatus(val label: String) {
+    READY("Ready"),
+    LISTENING("Listening..."),
+    THINKING("Thinking..."),
+    SPEAKING("Speaking..."),
+    OFFLINE("Offline Mode")
+}

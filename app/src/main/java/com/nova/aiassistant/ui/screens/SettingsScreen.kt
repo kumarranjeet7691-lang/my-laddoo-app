@@ -1,0 +1,326 @@
+package com.nova.aiassistant.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.nova.aiassistant.data.AiProvider
+import com.nova.aiassistant.data.AppSettings
+import com.nova.aiassistant.data.MemoryFact
+import com.nova.aiassistant.ui.theme.NovaBg
+import com.nova.aiassistant.ui.theme.NovaBorder
+import com.nova.aiassistant.ui.theme.NovaCyan
+import com.nova.aiassistant.ui.theme.NovaEmerald
+import com.nova.aiassistant.ui.theme.NovaRose
+import com.nova.aiassistant.ui.theme.NovaSurface
+import com.nova.aiassistant.ui.theme.NovaSurfaceHigh
+import com.nova.aiassistant.ui.theme.NovaTextPrimary
+import com.nova.aiassistant.ui.theme.NovaTextSecondary
+
+@Composable
+fun SettingsScreen(
+    settings: AppSettings,
+    memories: List<MemoryFact>,
+    testStatus: String?,
+    onSaveSettings: (AppSettings) -> Unit,
+    onTestConnection: (AppSettings) -> Unit,
+    onAddMemory: (String) -> Unit,
+    onDeleteMemory: (Long) -> Unit
+) {
+    var provider by remember(settings.provider) { mutableStateOf(settings.provider) }
+    var apiKey by remember(settings.apiKey) { mutableStateOf(settings.apiKey) }
+    var model by remember(settings.model) { mutableStateOf(settings.model) }
+    var baseUrl by remember(settings.baseUrl) { mutableStateOf(settings.baseUrl) }
+    var voiceLocale by remember(settings.voiceLocale) { mutableStateOf(settings.voiceLocale) }
+    var autoSpeak by remember(settings.autoSpeak) { mutableStateOf(settings.autoSpeak) }
+    var userName by remember(settings.userName) { mutableStateOf(settings.userName) }
+    var customInstructions by remember(settings.customInstructions) { mutableStateOf(settings.customInstructions) }
+    var showKey by remember { mutableStateOf(false) }
+    var newMemory by remember { mutableStateOf("") }
+
+    fun currentDraft() = AppSettings(
+        provider = provider,
+        apiKey = apiKey,
+        model = model,
+        baseUrl = baseUrl,
+        voiceLocale = voiceLocale,
+        autoSpeak = autoSpeak,
+        userName = userName,
+        customInstructions = customInstructions
+    )
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(NovaBg)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(NovaSurface)
+                .padding(horizontal = 18.dp, vertical = 16.dp)
+        ) {
+            Text("Settings & Memory", color = NovaTextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text("AI Brain, API Key, Voice & Personal Memory", color = NovaTextSecondary, fontSize = 12.sp)
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            SectionCard(title = "AI Provider") {
+                AiProvider.entries.forEach { item ->
+                    val selected = item == provider
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(if (selected) NovaCyan.copy(alpha = 0.14f) else NovaSurfaceHigh)
+                            .border(1.dp, if (selected) NovaCyan else NovaBorder, RoundedCornerShape(12.dp))
+                            .clickable {
+                                provider = item
+                                model = item.defaultModel
+                                baseUrl = item.defaultBaseUrl
+                            }
+                            .padding(12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text(item.displayName, color = NovaTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            Text("Default: ${item.defaultModel}", color = NovaTextSecondary, fontSize = 11.sp)
+                        }
+                        if (selected) {
+                            Text("Selected", color = NovaCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                }
+
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = apiKey,
+                    onValueChange = { apiKey = it },
+                    label = { Text("API Key (${provider.keyHint})") },
+                    singleLine = true,
+                    visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
+                    trailingIcon = {
+                        IconButton(onClick = { showKey = !showKey }) {
+                            Icon(
+                                if (showKey) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = "Toggle visibility"
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = model,
+                    onValueChange = { model = it },
+                    label = { Text("Model Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = baseUrl,
+                    onValueChange = { baseUrl = it },
+                    label = { Text("Base URL") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = { onSaveSettings(currentDraft()) },
+                        colors = ButtonDefaults.buttonColors(containerColor = NovaCyan, contentColor = Color(0xFF041118)),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Save Settings", fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val draft = currentDraft()
+                            onSaveSettings(draft)
+                            onTestConnection(draft)
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text("Test Key", color = NovaCyan)
+                    }
+                }
+                if (!testStatus.isNullOrBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = testStatus,
+                        color = if (testStatus.startsWith("Connected")) NovaEmerald else NovaTextSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+
+            SectionCard(title = "Voice & Personality") {
+                OutlinedTextField(
+                    value = userName,
+                    onValueChange = { userName = it },
+                    label = { Text("Tumhara Naam") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = customInstructions,
+                    onValueChange = { customInstructions = it },
+                    label = { Text("Custom Instructions") },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(10.dp))
+                Text("Voice Language", color = NovaTextSecondary, fontSize = 12.sp)
+                Spacer(Modifier.height(6.dp))
+                val locales = listOf("en-IN" to "Hinglish", "hi-IN" to "Hindi", "en-US" to "English")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    locales.forEach { (tag, label) ->
+                        val active = voiceLocale == tag
+                        Text(
+                            text = label,
+                            color = if (active) Color(0xFF041118) else NovaTextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) NovaCyan else NovaSurfaceHigh)
+                                .clickable { voiceLocale = tag }
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Auto-Speak Replies", color = NovaTextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text("AI ke jawab automatically bol kar sunao", color = NovaTextSecondary, fontSize = 11.sp)
+                    }
+                    Switch(
+                        checked = autoSpeak,
+                        onCheckedChange = { autoSpeak = it },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = NovaCyan)
+                    )
+                }
+            }
+
+            SectionCard(title = "Personal Memory (${memories.size})") {
+                Text(
+                    "Jo facts yahan save karoge, My Laddoo unhe hamesha yaad rakhega.",
+                    color = NovaTextSecondary,
+                    fontSize = 12.sp
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = newMemory,
+                        onValueChange = { newMemory = it },
+                        placeholder = { Text("e.g. Mujhe gym subah 6 baje pasand hai") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    IconButton(
+                        onClick = {
+                            if (newMemory.isNotBlank()) {
+                                onAddMemory(newMemory)
+                                newMemory = ""
+                            }
+                        }
+                    ) {
+                        Icon(Icons.Rounded.Add, contentDescription = "Add memory", tint = NovaCyan)
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                memories.forEach { fact ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(NovaSurfaceHigh)
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(fact.fact, color = NovaTextPrimary, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { onDeleteMemory(fact.id) }) {
+                            Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = NovaRose)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(20.dp))
+        }
+    }
+}
+
+@Composable
+private fun SectionCard(
+    title: String,
+    content: @Composable () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .background(NovaSurface)
+            .border(1.dp, NovaBorder, RoundedCornerShape(18.dp))
+            .padding(16.dp)
+    ) {
+        Text(title, color = NovaCyan, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.height(10.dp))
+        content()
+    }
+}

@@ -1,0 +1,165 @@
+package com.nova.aiassistant
+
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.NoteAlt
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.nova.aiassistant.ui.MainViewModel
+import com.nova.aiassistant.ui.screens.ActionsScreen
+import com.nova.aiassistant.ui.screens.ChatScreen
+import com.nova.aiassistant.ui.screens.NotesScreen
+import com.nova.aiassistant.ui.screens.SettingsScreen
+import com.nova.aiassistant.ui.theme.NovaBg
+import com.nova.aiassistant.ui.theme.NovaCyan
+import com.nova.aiassistant.ui.theme.NovaSurface
+import com.nova.aiassistant.ui.theme.NovaSurfaceHigh
+import com.nova.aiassistant.ui.theme.NovaTextSecondary
+import com.nova.aiassistant.ui.theme.NovaTheme
+
+private data class NavTab(val label: String, val icon: ImageVector)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            NovaTheme {
+                NovaMainScaffold()
+            }
+        }
+    }
+}
+
+@Composable
+private fun NovaMainScaffold(vm: MainViewModel = viewModel()) {
+    val state by vm.uiState.collectAsState()
+    val context = LocalContext.current
+    var selectedTab by remember { mutableIntStateOf(0) }
+
+    val tabs = listOf(
+        NavTab("Chat", Icons.Rounded.AutoAwesome),
+        NavTab("Notes", Icons.Rounded.NoteAlt),
+        NavTab("Actions", Icons.Rounded.Bolt),
+        NavTab("Settings", Icons.Rounded.Settings)
+    )
+
+    val audioPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            vm.toggleVoiceInput()
+        } else {
+            Toast.makeText(context, "Voice input ke liye mic permission zaroori hai.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    LaunchedEffect(state.toastMessage) {
+        val msg = state.toastMessage
+        if (!msg.isNullOrBlank()) {
+            Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+            vm.clearToast()
+        }
+    }
+
+    Scaffold(
+        containerColor = NovaBg,
+        bottomBar = {
+            NavigationBar(containerColor = NovaSurface) {
+                tabs.forEachIndexed { index, tab ->
+                    NavigationBarItem(
+                        selected = selectedTab == index,
+                        onClick = { selectedTab = index },
+                        icon = { Icon(tab.icon, contentDescription = tab.label) },
+                        label = { Text(tab.label) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = NovaCyan,
+                            selectedTextColor = NovaCyan,
+                            unselectedIconColor = NovaTextSecondary,
+                            unselectedTextColor = NovaTextSecondary,
+                            indicatorColor = NovaSurfaceHigh
+                        )
+                    )
+                }
+            }
+        }
+    ) { innerPadding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+        ) {
+            when (selectedTab) {
+                0 -> ChatScreen(
+                    state = state,
+                    onInputChange = vm::updateInput,
+                    onSend = { vm.sendMessage(it) },
+                    onMicClick = {
+                        val hasPerm = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.RECORD_AUDIO
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (hasPerm) {
+                            vm.toggleVoiceInput()
+                        } else {
+                            audioPermLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
+                    },
+                    onSpeakMessage = vm::speakMessage,
+                    onStopSpeaking = vm::stopSpeaking,
+                    onClearChat = vm::clearChat,
+                    onOpenSettings = { selectedTab = 3 }
+                )
+
+                1 -> NotesScreen(
+                    notes = state.notes,
+                    onAddNote = vm::addNote,
+                    onToggleDone = vm::toggleNote,
+                    onDeleteNote = vm::deleteNote
+                )
+
+                2 -> ActionsScreen(
+                    onRunAction = vm::executeQuickAction
+                )
+
+                3 -> SettingsScreen(
+                    settings = state.settings,
+                    memories = state.memories,
+                    testStatus = state.testStatus,
+                    onSaveSettings = vm::saveSettings,
+                    onTestConnection = vm::testConnection,
+                    onAddMemory = vm::addMemory,
+                    onDeleteMemory = vm::deleteMemory
+                )
+            }
+        }
+    }
+}

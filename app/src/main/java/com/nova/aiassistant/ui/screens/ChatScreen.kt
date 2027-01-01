@@ -1,0 +1,553 @@
+package com.nova.aiassistant.ui.screens
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Send
+import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.VolumeUp
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.nova.aiassistant.data.AssistantStatus
+import com.nova.aiassistant.data.ChatMessage
+import com.nova.aiassistant.data.MessageRole
+import com.nova.aiassistant.ui.NovaUiState
+import com.nova.aiassistant.ui.theme.NovaAmber
+import com.nova.aiassistant.ui.theme.NovaBg
+import com.nova.aiassistant.ui.theme.NovaBorder
+import com.nova.aiassistant.ui.theme.NovaCyan
+import com.nova.aiassistant.ui.theme.NovaEmerald
+import com.nova.aiassistant.ui.theme.NovaRose
+import com.nova.aiassistant.ui.theme.NovaSurface
+import com.nova.aiassistant.ui.theme.NovaSurfaceHigh
+import com.nova.aiassistant.ui.theme.NovaTextPrimary
+import com.nova.aiassistant.ui.theme.NovaTextSecondary
+import com.nova.aiassistant.ui.theme.NovaViolet
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun ChatScreen(
+    state: NovaUiState,
+    onInputChange: (String) -> Unit,
+    onSend: (String) -> Unit,
+    onMicClick: () -> Unit,
+    onSpeakMessage: (String) -> Unit,
+    onStopSpeaking: () -> Unit,
+    onClearChat: () -> Unit,
+    onOpenSettings: () -> Unit
+) {
+    val listState = rememberLazyListState()
+    val clipboard = LocalClipboardManager.current
+
+    LaunchedEffect(state.messages.size, state.isThinking) {
+        if (state.messages.isNotEmpty()) {
+            listState.animateScrollToItem(state.messages.size - 1)
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(NovaBg)
+    ) {
+        // Header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(NovaSurface)
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                NovaOrb(
+                    active = state.isListening || state.isThinking || state.isSpeaking,
+                    size = 38.dp
+                )
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = "My Laddoo",
+                        color = NovaTextPrimary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 1.sp
+                    )
+                    val dotColor = when (state.status) {
+                        AssistantStatus.READY -> NovaEmerald
+                        AssistantStatus.LISTENING -> NovaCyan
+                        AssistantStatus.THINKING -> NovaViolet
+                        AssistantStatus.SPEAKING -> NovaCyan
+                        AssistantStatus.OFFLINE -> NovaAmber
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(dotColor)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = state.status.label,
+                            color = NovaTextSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
+                }
+            }
+            Row {
+                if (state.isSpeaking) {
+                    IconButton(onClick = onStopSpeaking) {
+                        Icon(Icons.Rounded.Stop, contentDescription = "Stop speaking", tint = NovaCyan)
+                    }
+                }
+                if (state.messages.isNotEmpty()) {
+                    IconButton(onClick = onClearChat) {
+                        Icon(
+                            Icons.Rounded.DeleteSweep,
+                            contentDescription = "Clear chat",
+                            tint = NovaTextSecondary
+                        )
+                    }
+                }
+            }
+        }
+
+        // Offline API Key Banner
+        AnimatedVisibility(visible = state.settings.apiKey.isBlank()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF1F1B0E))
+                    .clickable { onOpenSettings() }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Offline mode active. Full AI ke liye API key add karo.",
+                    color = NovaAmber,
+                    fontSize = 12.sp,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    text = "Setup →",
+                    color = NovaCyan,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        }
+
+        // Chat Body
+        if (state.messages.isEmpty()) {
+            EmptyChatWelcome(
+                userName = state.settings.userName,
+                onQuickPrompt = onSend,
+                modifier = Modifier.weight(1f)
+            )
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                items(state.messages, key = { it.id }) { msg ->
+                    ChatBubble(
+                        message = msg,
+                        onCopy = { clipboard.setText(AnnotatedString(msg.text)) },
+                        onSpeak = { onSpeakMessage(msg.text) }
+                    )
+                }
+                if (state.isThinking) {
+                    item {
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(NovaSurfaceHigh)
+                                .border(1.dp, NovaBorder, RoundedCornerShape(18.dp))
+                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(16.dp),
+                                color = NovaCyan,
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text("My Laddoo soch raha hai...", color = NovaTextSecondary, fontSize = 13.sp)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Voice Listening Strip
+        AnimatedVisibility(visible = state.isListening) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF0C1E2E))
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .clip(CircleShape)
+                        .background(NovaCyan)
+                )
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    text = state.partialVoiceText.ifBlank { "Sun raha hoon... bolo!" },
+                    color = NovaCyan,
+                    fontSize = 13.sp
+                )
+            }
+        }
+
+        // Input Composer
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(NovaSurface)
+                .border(1.dp, NovaBorder.copy(alpha = 0.5f))
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            val pulseScale by rememberInfiniteTransition(label = "mic").animateFloat(
+                initialValue = 1f,
+                targetValue = if (state.isListening) 1.15f else 1f,
+                animationSpec = infiniteRepeatable(tween(650), RepeatMode.Reverse),
+                label = "micScale"
+            )
+
+            Box(
+                modifier = Modifier
+                    .scale(pulseScale)
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (state.isListening) Brush.linearGradient(listOf(NovaCyan, NovaViolet))
+                        else Brush.linearGradient(listOf(NovaSurfaceHigh, NovaSurfaceHigh))
+                    )
+                    .border(
+                        1.dp,
+                        if (state.isListening) NovaCyan else NovaBorder,
+                        CircleShape
+                    )
+                    .clickable { onMicClick() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Mic,
+                    contentDescription = "Voice Input",
+                    tint = if (state.isListening) Color.Black else NovaCyan
+                )
+            }
+
+            Spacer(Modifier.width(8.dp))
+
+            OutlinedTextField(
+                value = state.inputText,
+                onValueChange = onInputChange,
+                placeholder = { Text("Kuch bhi puchho ya command do...", color = NovaTextSecondary, fontSize = 14.sp) },
+                modifier = Modifier.weight(1f),
+                maxLines = 4,
+                shape = RoundedCornerShape(24.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = NovaSurfaceHigh,
+                    unfocusedContainerColor = NovaSurfaceHigh,
+                    focusedBorderColor = NovaCyan,
+                    unfocusedBorderColor = NovaBorder,
+                    focusedTextColor = NovaTextPrimary,
+                    unfocusedTextColor = NovaTextPrimary
+                )
+            )
+
+            Spacer(Modifier.width(8.dp))
+
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.linearGradient(listOf(NovaCyan, NovaViolet))
+                    )
+                    .clickable(enabled = state.inputText.isNotBlank() && !state.isThinking) {
+                        onSend(state.inputText)
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Send,
+                    contentDescription = "Send",
+                    tint = Color(0xFF041118)
+                )
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun EmptyChatWelcome(
+    userName: String,
+    onQuickPrompt: (String) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val suggestions = listOf(
+        "Torch on karo",
+        "YouTube kholo",
+        "Subah 7 baje ka alarm lagao",
+        "Note: Kal gym jana hai",
+        "Aaj ka productivity plan banao",
+        "Google search latest AI news"
+    )
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        NovaOrb(active = true, size = 84.dp)
+        Spacer(Modifier.height(20.dp))
+        Text(
+            text = if (userName.isNotBlank()) "Namaste, $userName!" else "Namaste! Main My Laddoo hoon",
+            color = NovaTextPrimary,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "Bolo ya type karo — sawaal, notes, alarm, torch, apps, sab kuch yahin se handle hoga.",
+            color = NovaTextSecondary,
+            fontSize = 14.sp,
+            textAlign = TextAlign.Center
+        )
+        Spacer(Modifier.height(26.dp))
+
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            suggestions.forEach { prompt ->
+                Surface(
+                    color = NovaSurfaceHigh,
+                    shape = RoundedCornerShape(20.dp),
+                    modifier = Modifier
+                        .border(1.dp, NovaBorder, RoundedCornerShape(20.dp))
+                        .clickable { onQuickPrompt(prompt) }
+                ) {
+                    Text(
+                        text = prompt,
+                        color = NovaCyan,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatBubble(
+    message: ChatMessage,
+    onCopy: () -> Unit,
+    onSpeak: () -> Unit
+) {
+    val isUser = message.role == MessageRole.USER
+    val timeText = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(message.timestamp))
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = if (isUser) Alignment.End else Alignment.Start
+    ) {
+        Box(
+            modifier = Modifier
+                .widthIn(max = 310.dp)
+                .clip(
+                    RoundedCornerShape(
+                        topStart = 18.dp,
+                        topEnd = 18.dp,
+                        bottomStart = if (isUser) 18.dp else 4.dp,
+                        bottomEnd = if (isUser) 4.dp else 18.dp
+                    )
+                )
+                .background(
+                    if (isUser) Brush.linearGradient(listOf(Color(0xFF0E4A66), Color(0xFF322366)))
+                    else Brush.linearGradient(listOf(NovaSurfaceHigh, NovaSurfaceHigh))
+                )
+                .border(
+                    1.dp,
+                    if (isUser) NovaCyan.copy(alpha = 0.4f) else NovaBorder,
+                    RoundedCornerShape(
+                        topStart = 18.dp,
+                        topEnd = 18.dp,
+                        bottomStart = if (isUser) 18.dp else 4.dp,
+                        bottomEnd = if (isUser) 4.dp else 18.dp
+                    )
+                )
+                .padding(horizontal = 14.dp, vertical = 10.dp)
+        ) {
+            Column {
+                Text(
+                    text = message.text,
+                    color = NovaTextPrimary,
+                    fontSize = 15.sp,
+                    lineHeight = 21.sp
+                )
+                if (message.actionBadge != null) {
+                    Spacer(Modifier.height(8.dp))
+                    val badge = message.actionBadge
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(
+                                if (badge.success) NovaEmerald.copy(alpha = 0.14f)
+                                else NovaRose.copy(alpha = 0.14f)
+                            )
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (badge.success) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+                            contentDescription = null,
+                            tint = if (badge.success) NovaEmerald else NovaRose,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = "${badge.label} • ${badge.detail}",
+                            color = if (badge.success) NovaEmerald else NovaRose,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(4.dp))
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(horizontal = 4.dp)
+        ) {
+            Text(text = timeText, color = NovaTextSecondary, fontSize = 10.sp)
+            if (!isUser) {
+                Icon(
+                    imageVector = Icons.Rounded.VolumeUp,
+                    contentDescription = "Speak",
+                    tint = NovaTextSecondary,
+                    modifier = Modifier
+                        .size(15.dp)
+                        .clickable { onSpeak() }
+                )
+                Icon(
+                    imageVector = Icons.Rounded.ContentCopy,
+                    contentDescription = "Copy",
+                    tint = NovaTextSecondary,
+                    modifier = Modifier
+                        .size(14.dp)
+                        .clickable { onCopy() }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun NovaOrb(active: Boolean, size: androidx.compose.ui.unit.Dp) {
+    val scale by rememberInfiniteTransition(label = "orb").animateFloat(
+        initialValue = 0.94f,
+        targetValue = if (active) 1.06f else 0.96f,
+        animationSpec = infiniteRepeatable(tween(1400), RepeatMode.Reverse),
+        label = "orbScale"
+    )
+    Box(
+        modifier = Modifier
+            .size(size)
+            .scale(scale)
+            .clip(CircleShape)
+            .background(
+                Brush.radialGradient(
+                    colors = listOf(NovaCyan, NovaViolet, Color(0xFF0E172A))
+                )
+            )
+            .border(1.5.dp, NovaCyan.copy(alpha = 0.7f), CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.AutoAwesome,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(size * 0.48f)
+        )
+    }
+}
