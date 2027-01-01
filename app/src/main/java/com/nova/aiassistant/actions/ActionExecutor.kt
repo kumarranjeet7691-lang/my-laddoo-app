@@ -342,6 +342,17 @@ class ActionExecutor(
         internal fun normalizeHttpUrl(rawUrl: String): String? {
             val trimmed = rawUrl.trim()
             if (trimmed.isBlank() || trimmed.any { it.isWhitespace() }) return null
+
+            // Do not turn file:, javascript:, content:, intent:, or other explicit schemes
+            // into apparently-safe HTTPS URLs by blindly prefixing them.
+            val schemeMatch = Regex("^([A-Za-z][A-Za-z0-9+.-]*):").find(trimmed)
+            if (schemeMatch != null) {
+                val explicitScheme = schemeMatch.groupValues[1].lowercase(Locale.ROOT)
+                val remainder = trimmed.substring(schemeMatch.range.last + 1)
+                val looksLikeHostPort = remainder.matches(Regex("""\d+(?:/.*)?"""))
+                if (!looksLikeHostPort && explicitScheme !in setOf("http", "https")) return null
+            }
+
             val candidate = if (trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true)) {
                 trimmed
             } else {
