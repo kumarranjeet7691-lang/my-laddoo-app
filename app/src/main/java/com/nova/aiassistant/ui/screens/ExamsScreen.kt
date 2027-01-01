@@ -1298,6 +1298,74 @@ fun ExamsScreen(
                 }
             }
 
+            // #32 Personalised Weak-Topics Test + #33 Rank Predictor + #34 Cut-off Tracker
+            var mockScore200 by remember { mutableStateOf(prefs.getString("mock_score_200", "135") ?: "135") }
+            var targetCutoff by remember { mutableStateOf(prefs.getString("target_cutoff", "145") ?: "145") }
+            val sNum = mockScore200.toIntOrNull()?.coerceIn(0, 200) ?: 0
+            val cNum = targetCutoff.toIntOrNull()?.coerceIn(50, 200) ?: 145
+            val gap = sNum - cNum
+            val rankBand = when {
+                sNum >= 170 -> "Est. Top 1% (ASO CSS Zone!)"
+                sNum >= 155 -> "Est. Top 3–5% (Strong Tier-1)"
+                sNum >= 140 -> "Est. Top 8–12% (Competitive)"
+                sNum >= 120 -> "Est. Top 20–30% (Push +20 marks)"
+                else -> "Foundation Stage (Focus PYQs & Error Notebook)"
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(androidx.compose.material3.MaterialTheme.colorScheme.surface)
+                    .border(1.dp, androidx.compose.material3.MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Rank Predictor & Cut-off Tracker", color = androidx.compose.material3.MaterialTheme.colorScheme.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("Estimate only — actual rank/cut-off exam difficulty par depend karta hai.", color = NovaTextSecondary, fontSize = 10.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = mockScore200,
+                        onValueChange = {
+                            mockScore200 = it.filter { ch -> ch.isDigit() }.take(3)
+                            prefs.edit().putString("mock_score_200", mockScore200).apply()
+                        },
+                        label = { Text("Mock /200", fontSize = 11.sp) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = targetCutoff,
+                        onValueChange = {
+                            targetCutoff = it.filter { ch -> ch.isDigit() }.take(3)
+                            prefs.edit().putString("target_cutoff", targetCutoff).apply()
+                        },
+                        label = { Text("Target Cut-off", fontSize = 11.sp) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Text(
+                    if (gap >= 0) "✅ +$gap marks above target • $rankBand"
+                    else "⚠ ${-gap} marks below target • $rankBand",
+                    color = if (gap >= 0) NovaEmerald else NovaAmber,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Button(
+                    onClick = {
+                        val weakList = syllabusMap.entries
+                            .filter { it.value == "Needs Improvement" || it.value == "Not Started" }
+                            .map { it.key }
+                            .take(3)
+                            .ifEmpty { listOf("Quantitative Aptitude PYQs", "English Vocabulary") }
+                        onAskChat("Create a 5-question MCQ practice test ONLY from my weak SSC CGL topics: ${weakList.joinToString(", ")}. Include answers and short explanations at the end.")
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = NovaViolet, contentColor = Color.White),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Start Personalised Weak-Topics Test", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+            }
+
             // #23 English Speaking Practice + #25 Document Vault + #26 Form/Exam Alerts + #30 Motivation Mode
             var docName by remember { mutableStateOf("") }
             var docCat by remember { mutableStateOf("Admit Card") }

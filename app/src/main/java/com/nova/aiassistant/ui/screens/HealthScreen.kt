@@ -694,6 +694,53 @@ fun HealthScreen(
                 )
             }
 
+            // #38 Weekly Skin Photo Progress Log (Private app storage)
+            var skinPhotoDates by remember {
+                val raw = prefs.getString("skin_photo_dates", "") ?: ""
+                mutableStateOf(raw.split("||").filter { it.isNotBlank() })
+            }
+            val skinCamLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.TakePicturePreview()
+            ) { bmp ->
+                if (bmp != null) {
+                    runCatching {
+                        val dir = java.io.File(context.filesDir, "skin_progress")
+                        if (!dir.exists()) dir.mkdirs()
+                        val fileName = "skin_${System.currentTimeMillis()}.jpg"
+                        val outFile = java.io.File(dir, fileName)
+                        java.io.FileOutputStream(outFile).use { fos ->
+                            bmp.compress(android.graphics.Bitmap.CompressFormat.JPEG, 82, fos)
+                        }
+                        val entry = "$todayKey • $fileName"
+                        val next = (listOf(entry) + skinPhotoDates).take(12)
+                        skinPhotoDates = next
+                        prefs.edit().putString("skin_photo_dates", next.joinToString("||")).apply()
+                        Toast.makeText(context, "Weekly skin photo saved privately!", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(androidx.compose.material3.MaterialTheme.colorScheme.surface)
+                    .border(1.dp, NovaRose.copy(alpha = 0.45f), RoundedCornerShape(18.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Weekly Skin Photo Progress (${skinPhotoDates.size})", color = NovaRose, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("Photos sirf app ke private storage mein save hoti hain (gallery mein leak nahi!).", color = NovaTextSecondary, fontSize = 10.sp)
+                Button(
+                    onClick = { skinCamLauncher.launch(null) },
+                    colors = ButtonDefaults.buttonColors(containerColor = NovaRose, contentColor = Color.White),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Capture Weekly Skin Check Photo", fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                skinPhotoDates.take(5).forEach { entry ->
+                    Text("📸 ${entry.substringBefore(" • ")} saved privately", color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface, fontSize = 11.sp)
+                }
+            }
+
             // Skin Diary & Medication Reminders (Persistent)
             var diaryCond by remember { mutableStateOf("Calm") }
             var diaryNote by remember { mutableStateOf("") }
