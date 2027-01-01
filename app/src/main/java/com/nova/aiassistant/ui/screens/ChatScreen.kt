@@ -472,8 +472,6 @@ private fun EmptyChatWelcome(
     }
 }
 
-@Composable
-
 /** Render common inline Markdown without adding a heavyweight parser dependency. */
 private fun renderBasicMarkdown(source: String): AnnotatedString {
     val pattern = Regex("""(\*\*[^*\n]+\*\*|\*[^*\n]+\*)""")
@@ -503,6 +501,7 @@ private fun renderBasicMarkdown(source: String): AnnotatedString {
     return builder.toAnnotatedString()
 }
 
+@Composable
 private fun ChatBubble(
     message: ChatMessage,
     onCopy: () -> Unit,
