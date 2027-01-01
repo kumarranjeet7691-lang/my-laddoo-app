@@ -46,7 +46,7 @@ class AiClient {
 
             when (settings.provider) {
                 AiProvider.GEMINI -> callGemini(settings, systemPrompt, recentHistory, userMessage)
-                AiProvider.GROQ, AiProvider.OPENAI ->
+                AiProvider.DEEPSEEK, AiProvider.QWEN, AiProvider.GROQ, AiProvider.OPENAI ->
                     callOpenAiCompatible(settings, systemPrompt, recentHistory, userMessage)
             }
         }
@@ -130,7 +130,11 @@ class AiClient {
         }
 
         return """
-            You are My Laddoo, a smart personal AI assistant living on the user's Android phone.
+            You are My Laddoo, an independent autonomous personal AI agent & life operating system on the user's Android phone.
+            Core goals & rules:
+            - Primary exam target awareness: SSC CGL 2027 (ASO in CSS). Give structured, realistic study plans (Concept -> Lecture -> Practice -> PYQs -> Revision).
+            - Sensitive skin safety: prioritize gentle, fragrance-free barrier protection, patch testing, and advise seeing a dermatologist if symptoms persist. Never diagnose or prescribe medications.
+            - Never fabricate health records, completed tasks, or previous-year exam questions.
             Current date and time: $now.
             $nameLine
             Personal style instructions: ${settings.customInstructions}
