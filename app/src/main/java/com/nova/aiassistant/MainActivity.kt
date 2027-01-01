@@ -39,8 +39,10 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nova.aiassistant.notifications.DailyNewsReceiver
+import com.nova.aiassistant.notifications.HealthReminderReceiver
 import com.nova.aiassistant.ui.MainViewModel
 import com.nova.aiassistant.ui.screens.AiHubScreen
+import com.nova.aiassistant.ui.screens.AppLockScreen
 import com.nova.aiassistant.ui.screens.ChatScreen
 import com.nova.aiassistant.ui.screens.ExamsScreen
 import com.nova.aiassistant.ui.screens.HealthScreen
@@ -63,9 +65,21 @@ class MainActivity : ComponentActivity() {
         if (examPrefs.getBoolean("daily_notif_enabled", true)) {
             DailyNewsReceiver.scheduleDailyReminder(this, 7, 0)
         }
+        val healthPrefs = getSharedPreferences("laddoo_health_prefs", MODE_PRIVATE)
+        if (healthPrefs.getBoolean("water_reminder_enabled", true)) {
+            HealthReminderReceiver.scheduleWaterReminders(this)
+        }
         setContent {
             NovaTheme {
-                NovaMainScaffold()
+                val lockPrefs = remember { getSharedPreferences("laddoo_lock_prefs", MODE_PRIVATE) }
+                val lockEnabled = remember { lockPrefs.getBoolean("pin_enabled", false) }
+                val savedPin = remember { lockPrefs.getString("pin_code", "1234") ?: "1234" }
+                var unlocked by remember { mutableStateOf(!lockEnabled) }
+                if (unlocked) {
+                    NovaMainScaffold()
+                } else {
+                    AppLockScreen(correctPin = savedPin, onUnlocked = { unlocked = true })
+                }
             }
         }
     }
@@ -93,6 +107,24 @@ private fun NovaMainScaffold(vm: MainViewModel = viewModel()) {
             vm.toggleVoiceInput()
         } else {
             Toast.makeText(context, "Voice input ke liye mic permission zaroori hai.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val cameraLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicturePreview()
+    ) { bitmap ->
+        if (bitmap != null) {
+            vm.solvePhotoDoubt(bitmap)
+        }
+    }
+
+    val cameraPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            cameraLauncher.launch(null)
+        } else {
+            Toast.makeText(context, "Photo doubt solver ke liye camera permission chahiye.", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -167,6 +199,15 @@ private fun NovaMainScaffold(vm: MainViewModel = viewModel()) {
                     onStopSpeaking = vm::stopSpeaking,
                     onClearChat = vm::clearChat,
                     onOpenNotes = { selectedTab = 5 },
+                    onMorningBrief = vm::playMorningBrief,
+                    onCameraClick = {
+                        val hasCam = ContextCompat.checkSelfPermission(
+                            context,
+                            Manifest.permission.CAMERA
+                        ) == PackageManager.PERMISSION_GRANTED
+                        if (hasCam) cameraLauncher.launch(null)
+                        else cameraPermLauncher.launch(Manifest.permission.CAMERA)
+                    },
                     onOpenSettings = { selectedTab = 4 }
                 )
 
