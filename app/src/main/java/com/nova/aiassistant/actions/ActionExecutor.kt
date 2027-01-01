@@ -13,6 +13,7 @@ import com.nova.aiassistant.data.ActionResultBadge
 import com.nova.aiassistant.data.NovaDatabase
 import org.json.JSONObject
 import java.net.URLEncoder
+import java.net.URI
 import java.util.Locale
 
 data class ParsedAiOutput(
@@ -328,15 +329,30 @@ class ActionExecutor(
     }
 
     private fun openUrl(rawUrl: String): ActionResultBadge {
-        val fixed = if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) {
-            rawUrl
-        } else {
-            "https://$rawUrl"
-        }
+        val fixed = normalizeHttpUrl(rawUrl)
+            ?: return ActionResultBadge("Invalid Link", "Only valid HTTP/HTTPS links can be opened", false)
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(fixed))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
         return ActionResultBadge("Opened Link", fixed, true)
+    }
+
+    companion object {
+        /** Reject unsafe schemes, malformed URLs, and credential-bearing URLs. */
+        internal fun normalizeHttpUrl(rawUrl: String): String? {
+            val trimmed = rawUrl.trim()
+            if (trimmed.isBlank() || trimmed.any { it.isWhitespace() }) return null
+            val candidate = if (trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true)) {
+                trimmed
+            } else {
+                "https://$trimmed"
+            }
+            val uri = runCatching { URI(candidate) }.getOrNull() ?: return null
+            val scheme = uri.scheme?.lowercase(Locale.ROOT)
+            if (scheme != "http" && scheme != "https") return null
+            if (uri.host.isNullOrBlank() || uri.userInfo != null) return null
+            return uri.toASCIIString()
+        }
     }
 
     private fun openMaps(query: String): ActionResultBadge {
