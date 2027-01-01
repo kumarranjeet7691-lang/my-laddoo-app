@@ -26,6 +26,15 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicLong
 
+data class PendingAttachment(
+    val name: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+    val isImage: Boolean,
+    val base64Image: String? = null,
+    val extractedText: String? = null
+)
+
 data class NovaUiState(
     val messages: List<ChatMessage> = emptyList(),
     val notes: List<NovaNote> = emptyList(),
@@ -35,6 +44,7 @@ data class NovaUiState(
     val status: AssistantStatus = AssistantStatus.READY,
     val inputText: String = "",
     val partialVoiceText: String = "",
+    val pendingAttachment: PendingAttachment? = null,
     val isListening: Boolean = false,
     val isThinking: Boolean = false,
     val isSpeaking: Boolean = false,
@@ -178,7 +188,57 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         fromVoice: Boolean = false,
         skipSavingUser: Boolean = false
     ) {
-        val text = rawText.trim()
+        val attachment = _uiState.value.pendingAttachment
+        val typedText = rawText.trim()
+        if (typedText.isEmpty() && attachment == null) return
+
+        // Handle attached photo or document first
+        if (attachment != null && !skipSavingUser) {
+            _uiState.update { it.copy(pendingAttachment = null, inputText = "") }
+            if (attachment.isImage && attachment.base64Image != null) {
+                val prompt = typedText.ifBlank {
+                    "Is photo/screenshot ko dhyan se dekho aur step-by-step simple Hinglish me samjhao ya solve karo."
+                }
+                sendAttachedImage(attachment, prompt, fromVoice)
+                return
+            }
+            if (!attachment.isImage) {
+                val docText = attachment.extractedText.orEmpty()
+                if (docText.isBlank()) {
+                    _uiState.update {
+                        it.copy(toastMessage = "Is file (${attachment.name}) se text read nahi ho paya.")
+                    }
+                    return
+                }
+                val prompt = typedText.ifBlank {
+                    "Is file ka clear summary, key points aur important details simple Hinglish me batao."
+                }
+                val combined = "$prompt\n\n[Attached File: ${attachment.name}]\n$docText"
+                sendMessageInternal(
+                    displayText = "📎 ${attachment.name}\n$prompt",
+                    apiText = combined,
+                    fromVoice = fromVoice,
+                    skipSavingUser = false
+                )
+                return
+            }
+        }
+
+        sendMessageInternal(
+            displayText = typedText,
+            apiText = typedText,
+            fromVoice = fromVoice,
+            skipSavingUser = skipSavingUser
+        )
+    }
+
+    private fun sendMessageInternal(
+        displayText: String,
+        apiText: String,
+        fromVoice: Boolean,
+        skipSavingUser: Boolean
+    ) {
+        val text = apiText.trim()
         if (text.isEmpty()) return
 
         // Cancel any previous in-flight request cleanly and assign a new monotonic requestId
@@ -191,7 +251,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val memories = _uiState.value.memories
 
         if (!skipSavingUser) {
-            val userMsg = ChatMessage(role = MessageRole.USER, text = text, aiMode = mode.label)
+            val userMsg = ChatMessage(role = MessageRole.USER, text = displayText, aiMode = mode.label)
             val userId = db.insertMessage(userMsg)
             val savedUserMsg = userMsg.copy(id = userId)
             _uiState.update {
@@ -512,6 +572,162 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             speakIfEnabled = true,
             aiMode = "Briefing"
         )
+    }
+
+    fun clearPendingAttachment() {
+        _uiState.update { it.copy(pendingAttachment = null) }
+    }
+
+    fun onAttachmentSelected(uri: android.net.Uri) {
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val cr = app.contentResolver
+                val mime = cr.getType(uri) ?: "application/octet-stream"
+                var name = "attachment"
+                var size = 0L
+                cr.query(uri, null, null, null, null)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val nameIdx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                        val sizeIdx = cursor.getColumnIndex(android.provider.OpenableColumns.SIZE)
+                        if (nameIdx >= 0) name = cursor.getString(nameIdx) ?: name
+                        if (sizeIdx >= 0) size = cursor.getLong(sizeIdx)
+                    }
+                }
+
+                val isImage = mime.startsWith("image/") ||
+                    listOf(".jpg", ".jpeg", ".png", ".webp", ".heic").any { name.lowercase().endsWith(it) }
+
+                if (isImage) {
+                    val bytes = cr.openInputStream(uri)?.use { it.readBytes() }
+                        ?: error("Photo open nahi ho payi.")
+                    val boundsOpts = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, boundsOpts)
+                    var sample = 1
+                    val maxDim = 1280
+                    while (boundsOpts.outWidth / sample > maxDim || boundsOpts.outHeight / sample > maxDim) {
+                        sample *= 2
+                    }
+                    val decodeOpts = android.graphics.BitmapFactory.Options().apply { inSampleSize = sample }
+                    val bitmap = android.graphics.BitmapFactory.decodeByteArray(bytes, 0, bytes.size, decodeOpts)
+                        ?: error("Image decode nahi ho payi.")
+                    val stream = java.io.ByteArrayOutputStream()
+                    bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, stream)
+                    val base64 = android.util.Base64.encodeToString(stream.toByteArray(), android.util.Base64.NO_WRAP)
+                    PendingAttachment(
+                        name = name,
+                        mimeType = mime,
+                        sizeBytes = if (size > 0) size else bytes.size.toLong(),
+                        isImage = true,
+                        base64Image = base64
+                    )
+                } else {
+                    val bytes = cr.openInputStream(uri)?.use { it.readBytes() }
+                        ?: error("File read nahi ho payi.")
+                    val isPdf = mime == "application/pdf" || name.lowercase().endsWith(".pdf")
+                    val rawText = if (isPdf) {
+                        extractReadableTextFromPdfBytes(bytes)
+                    } else {
+                        String(bytes, Charsets.UTF_8)
+                    }
+                    val cleaned = rawText.replace(Regex("\\s+"), " ").trim().take(18000)
+                    if (cleaned.length < 4) {
+                        error(
+                            if (isPdf) "Ye scanned/encrypted PDF lag rahi hai — iska text extract nahi ho paya. Photo/screenshot bhej do!"
+                            else "File khaali ya unsupported format hai."
+                        )
+                    }
+                    PendingAttachment(
+                        name = name,
+                        mimeType = mime,
+                        sizeBytes = if (size > 0) size else bytes.size.toLong(),
+                        isImage = false,
+                        extractedText = cleaned
+                    )
+                }
+            }.onSuccess { att ->
+                _uiState.update {
+                    it.copy(
+                        pendingAttachment = att,
+                        toastMessage = if (att.isImage) "Photo attach ho gayi: ${att.name}" else "File attach ho gayi: ${att.name}"
+                    )
+                }
+            }.onFailure { err ->
+                _uiState.update {
+                    it.copy(toastMessage = err.message ?: "Attachment add karne me error aaya.")
+                }
+            }
+        }
+    }
+
+    private fun extractReadableTextFromPdfBytes(bytes: ByteArray): String {
+        val raw = String(bytes, Charsets.ISO_8859_1)
+        val matches = Regex("""\(([^()\\]*(?:\\.[^()\\]*)*)\)""").findAll(raw)
+        val sb = StringBuilder()
+        for (m in matches) {
+            val part = m.groupValues[1]
+                .replace("\\n", "\n")
+                .replace("\\r", " ")
+                .replace("\\t", " ")
+                .replace("\\(", "(")
+                .replace("\\)", ")")
+                .replace("\\\\", "\\")
+                .filter { it.code in 32..126 || it == '\n' }
+                .trim()
+            if (part.length >= 2) {
+                sb.append(part).append(' ')
+                if (sb.length >= 18000) break
+            }
+        }
+        return sb.toString()
+    }
+
+    private fun sendAttachedImage(
+        attachment: PendingAttachment,
+        prompt: String,
+        fromVoice: Boolean
+    ) {
+        val requestId = requestCounter.incrementAndGet()
+        val base64 = attachment.base64Image ?: return
+        val userMsg = ChatMessage(
+            role = MessageRole.USER,
+            text = "🖼️ ${attachment.name}\n$prompt",
+            aiMode = "Vision"
+        )
+        val userId = db.insertMessage(userMsg)
+        _uiState.update {
+            it.copy(
+                messages = it.messages + userMsg.copy(id = userId),
+                isThinking = true,
+                status = AssistantStatus.THINKING
+            )
+        }
+
+        val settings = _uiState.value.settings
+        activeGenerationJob = viewModelScope.launch {
+            val res = aiClient.solveImageWithGemini(
+                settings = settings,
+                jpegBase64 = base64,
+                prompt = prompt
+            )
+            if (requestId != requestCounter.get()) return@launch
+            res.onSuccess { answer ->
+                appendAssistantMessage(
+                    requestId = requestId,
+                    text = answer,
+                    badge = ActionResultBadge("Photo Analyzed", attachment.name, true),
+                    speakIfEnabled = settings.autoSpeak || fromVoice,
+                    aiMode = "Vision"
+                )
+            }.onFailure { err ->
+                appendAssistantMessage(
+                    requestId = requestId,
+                    text = err.message ?: "Photo analyze karne ke liye Settings mein Google Gemini API key daalo.",
+                    badge = ActionResultBadge("Vision Key Needed", "Settings -> Gemini", false),
+                    speakIfEnabled = false,
+                    aiMode = "Vision"
+                )
+            }
+        }
     }
 
     fun solvePhotoDoubt(bitmap: android.graphics.Bitmap) {
