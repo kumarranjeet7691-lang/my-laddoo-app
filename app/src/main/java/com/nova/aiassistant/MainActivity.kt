@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nova.aiassistant.notifications.DailyNewsReceiver
+import com.nova.aiassistant.security.AppLockPinStore
 import com.nova.aiassistant.notifications.HealthReminderReceiver
 import com.nova.aiassistant.ui.MainViewModel
 import com.nova.aiassistant.ui.screens.AiHubScreen
@@ -71,15 +72,21 @@ class MainActivity : ComponentActivity() {
         if (healthPrefs.getBoolean("water_reminder_enabled", true)) {
             HealthReminderReceiver.scheduleWaterReminders(this)
         }
+
+        // Unlock only with a verified 4-digit PIN from encrypted storage.
+        val lockPrefs = getSharedPreferences("laddoo_lock_prefs", MODE_PRIVATE)
+        val savedPin = AppLockPinStore(this).loadPin()
+        val lockEnabled = lockPrefs.getBoolean("pin_enabled", false) && savedPin.length == 4
+        if (lockPrefs.getBoolean("pin_enabled", false) && !lockEnabled) {
+            lockPrefs.edit().putBoolean("pin_enabled", false).apply()
+        }
+
         setContent {
             val themePrefs = remember { getSharedPreferences("laddoo_theme_prefs", MODE_PRIVATE) }
             var currentTheme by remember {
                 mutableStateOf(LaddooThemeId.fromId(themePrefs.getString("theme_id", LaddooThemeId.MIDNIGHT_CYAN.id)))
             }
             var showSplash by remember { mutableStateOf(true) }
-            val lockPrefs = remember { getSharedPreferences("laddoo_lock_prefs", MODE_PRIVATE) }
-            val lockEnabled = remember { lockPrefs.getBoolean("pin_enabled", false) }
-            val savedPin = remember { lockPrefs.getString("pin_code", "1234") ?: "1234" }
             var unlocked by remember { mutableStateOf(!lockEnabled) }
 
             NovaTheme(themeId = currentTheme) {
