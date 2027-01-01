@@ -423,7 +423,7 @@ fun SettingsScreen(
 
             SectionCard(title = "Backup & Restore (1-Tap)") {
                 Text(
-                    "Partial local snapshot: exam, health aur expense preferences only. Chats, notes, memories aur API keys include nahi hote. File app-specific storage mein hai aur app uninstall hone par delete ho sakti hai — ise full backup mat samajhna.",
+                    "Partial local snapshot: exam, health, expense aur diary preferences. Chat history, Notes tasks, saved AI memories aur API keys include nahi hote. File app-specific storage mein hai aur app uninstall hone par delete ho sakti hai — ise full backup mat samajhna.",
                     color = NovaTextSecondary,
                     fontSize = 12.sp
                 )
@@ -433,7 +433,7 @@ fun SettingsScreen(
                         onClick = {
                             runCatching {
                                 val root = org.json.JSONObject()
-                                listOf("laddoo_exam_prefs", "laddoo_health_prefs", "laddoo_expense_prefs").forEach { name ->
+                                listOf("laddoo_exam_prefs", "laddoo_health_prefs", "laddoo_expense_prefs", "laddoo_diary_prefs").forEach { name ->
                                     val sp = context.getSharedPreferences(name, Context.MODE_PRIVATE)
                                     val section = org.json.JSONObject()
                                     sp.all.forEach { (k, v) ->
@@ -442,6 +442,7 @@ fun SettingsScreen(
                                     }
                                     root.put(name, section)
                                 }
+                                root.put("backup_version", 1)
                                 val file = java.io.File(context.getExternalFilesDir(null), "MyLaddoo_backup.json")
                                 file.writeText(root.toString(2))
                                 Toast.makeText(context, "Backup saved: ${file.name} ✅", Toast.LENGTH_LONG).show()
@@ -461,11 +462,21 @@ fun SettingsScreen(
                                     return@runCatching
                                 }
                                 val root = org.json.JSONObject(file.readText())
+                                val backupVersion = root.optInt("backup_version", 1)
+                                require(backupVersion == 1) { "Unsupported backup version: $backupVersion" }
+                                val allowedSections = setOf(
+                                    "laddoo_exam_prefs",
+                                    "laddoo_health_prefs",
+                                    "laddoo_expense_prefs",
+                                    "laddoo_diary_prefs"
+                                )
                                 val keys = root.keys()
                                 while (keys.hasNext()) {
                                     val name = keys.next()
+                                    if (name == "backup_version") continue
+                                    require(name in allowedSections) { "Backup contains an unsupported data section." }
                                     val section = root.getJSONObject(name)
-                                    val editor = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit()
+                                    val editor = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear()
                                     val sk = section.keys()
                                     while (sk.hasNext()) {
                                         val k = sk.next()
