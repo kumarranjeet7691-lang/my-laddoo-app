@@ -248,9 +248,7 @@ fun SettingsScreen(
                     }
                     OutlinedButton(
                         onClick = {
-                            val draft = currentDraft()
-                            onSaveSettings(draft)
-                            onTestConnection(draft)
+                            onTestConnection(currentDraft())
                         },
                         modifier = Modifier.weight(1f)
                     ) {
