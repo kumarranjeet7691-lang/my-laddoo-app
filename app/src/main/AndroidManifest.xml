@@ -23,9 +23,6 @@
     <!-- Alarm & Timer -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
 
-    <!-- Package visibility for opening installed apps -->
-    <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
-
     <uses-feature
         android:name="android.hardware.microphone"
         android:required="false" />
