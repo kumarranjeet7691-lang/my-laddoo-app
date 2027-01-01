@@ -89,6 +89,19 @@ private val motivationQuotes = listOf(
 
 private val examList = listOf("SSC CGL", "UPSC CSE", "SSC CHSL", "RRB NTPC", "IBPS / SBI", "State PCS")
 
+private val studyFlashcards = listOf(
+    "Article 21" to "Protection of Life & Personal Liberty (Right to Privacy bhi ismein aata hai!)",
+    "Article 32" to "Right to Constitutional Remedies — Dr. Ambedkar ne 'Heart & Soul' kaha.",
+    "SI Unit of Force" to "Newton (N) = kg·m/s²",
+    "Speed of Light" to "3 × 10⁸ m/s (vacuum mein)",
+    "Idiom: Break the ice" to "Pehli baar baatcheet shuru karna / jhijhak todna",
+    "Idiom: Burn the midnight oil" to "Der raat tak mehnat karke padhai ya kaam karna",
+    "a² - b²" to "(a + b)(a - b)",
+    "Compound Interest" to "A = P(1 + r/100)ⁿ, CI = A - P",
+    "Quit India Movement" to "8 August 1942 — Gandhi ji ne 'Do or Die' naara diya.",
+    "Highest Peak in India" to "K2 / Godwin-Austen (8,611 m) • Kanchenjunga (8,586 m, fully inside India control)"
+)
+
 private val dailyChecklistItems = listOf(
     "Quant / Maths Practice (30 Qs)",
     "Reasoning Set (25 Qs)",
@@ -131,6 +144,16 @@ fun ExamsScreen(
     var mockAnswered by remember { mutableIntStateOf(0) }
     var mockTimeLeft by remember { mutableIntStateOf(60) }
     var bestMockScore by remember { mutableIntStateOf(prefs.getInt("best_mock_score", 0)) }
+    var pomoTotalMinutes by remember { mutableIntStateOf(25) }
+    var pomoSecondsLeft by remember { mutableIntStateOf(25 * 60) }
+    var pomoRunning by remember { mutableStateOf(false) }
+    var studyMinutesToday by remember {
+        mutableIntStateOf(
+            if (prefs.getString("pomo_date", "") == todayKey) prefs.getInt("pomo_minutes_today", 0) else 0
+        )
+    }
+    var cardIndex by remember { mutableIntStateOf(0) }
+    var cardFlipped by remember { mutableStateOf(false) }
 
     var checkedSet by remember {
         mutableStateOf(
@@ -173,6 +196,23 @@ fun ExamsScreen(
                     prefs.edit().putInt("best_mock_score", bestMockScore).apply()
                 }
                 Toast.makeText(context, "Time Up! Score: $mockScore / $mockAnswered", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+    LaunchedEffect(pomoRunning) {
+        while (pomoRunning && pomoSecondsLeft > 0) {
+            kotlinx.coroutines.delay(1000L)
+            pomoSecondsLeft -= 1
+            if (pomoSecondsLeft == 0) {
+                pomoRunning = false
+                studyMinutesToday += pomoTotalMinutes
+                prefs.edit()
+                    .putString("pomo_date", todayKey)
+                    .putInt("pomo_minutes_today", studyMinutesToday)
+                    .apply()
+                onSpeakText("Shabaash! $pomoTotalMinutes minute ka study session poora ho gaya. Ab thoda break le lo!")
+                Toast.makeText(context, "$pomoTotalMinutes min session complete! ✅", Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -663,6 +703,145 @@ fun ExamsScreen(
                             }
                         }
                     }
+                }
+            }
+
+            // Daily Study Checklist
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(NovaSurface)
+                    .border(1.dp, NovaBorder, RoundedCornerShape(18.dp))
+                    .padding(14.dp)
+            ) {
+                Text(
+                    "Focus / Pomodoro Timer (Aaj: $studyMinutesToday min)",
+                    color = NovaCyan,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(8.dp))
+                val mm = pomoSecondsLeft / 60
+                val ss = pomoSecondsLeft % 60
+                Text(
+                    String.format(Locale.getDefault(), "%02d:%02d", mm, ss),
+                    color = NovaTextPrimary,
+                    fontSize = 32.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf(5 to "5m Break", 25 to "25m Focus", 50 to "50m Deep").forEach { (mins, label) ->
+                        val active = pomoTotalMinutes == mins
+                        Text(
+                            label,
+                            color = if (active) Color(0xFF041118) else NovaTextPrimary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) NovaCyan else NovaSurfaceHigh)
+                                .clickable {
+                                    pomoRunning = false
+                                    pomoTotalMinutes = mins
+                                    pomoSecondsLeft = mins * 60
+                                }
+                                .padding(vertical = 7.dp),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = { pomoRunning = !pomoRunning },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (pomoRunning) NovaAmber else NovaEmerald,
+                            contentColor = Color(0xFF041118)
+                        ),
+                        modifier = Modifier.weight(1f)
+                    ) { Text(if (pomoRunning) "Pause" else "Start Timer", fontWeight = FontWeight.Bold) }
+                    OutlinedButton(
+                        onClick = {
+                            pomoRunning = false
+                            pomoSecondsLeft = pomoTotalMinutes * 60
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Reset", color = NovaCyan) }
+                }
+            }
+
+            // Revision Flashcards Card
+            val currentCard = studyFlashcards[cardIndex]
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(NovaSurface)
+                    .border(1.dp, NovaBorder, RoundedCornerShape(18.dp))
+                    .padding(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("Revision Flashcards (${cardIndex + 1}/${studyFlashcards.size})", color = NovaCyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("Tap card to flip", color = NovaTextSecondary, fontSize = 11.sp)
+                }
+                Spacer(Modifier.height(8.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(
+                            if (cardFlipped) Brush.linearGradient(listOf(Color(0xFF143D36), Color(0xFF16243D)))
+                            else Brush.linearGradient(listOf(Color(0xFF192442), Color(0xFF2B1C52)))
+                        )
+                        .border(1.dp, if (cardFlipped) NovaEmerald else NovaViolet, RoundedCornerShape(14.dp))
+                        .clickable { cardFlipped = !cardFlipped }
+                        .padding(18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        if (cardFlipped) "ANSWER" else "TOPIC / TERM",
+                        color = if (cardFlipped) NovaEmerald else NovaViolet,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (cardFlipped) currentCard.second else currentCard.first,
+                        color = NovaTextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        "← Prev",
+                        color = NovaTextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable {
+                            cardIndex = if (cardIndex > 0) cardIndex - 1 else studyFlashcards.lastIndex
+                            cardFlipped = false
+                        }.padding(4.dp)
+                    )
+                    Text(
+                        "Next Card →",
+                        color = NovaCyan,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable {
+                            cardIndex = (cardIndex + 1) % studyFlashcards.size
+                            cardFlipped = false
+                        }.padding(4.dp)
+                    )
                 }
             }
 

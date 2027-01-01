@@ -357,6 +357,78 @@ fun SettingsScreen(
                 }
             }
 
+            SectionCard(title = "Backup & Restore (1-Tap)") {
+                Text(
+                    "Saara data (exam streak, cycle tracker, steps, water, expenses) phone ke backup file mein save ya restore karo.",
+                    color = NovaTextSecondary,
+                    fontSize = 12.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = {
+                            runCatching {
+                                val root = org.json.JSONObject()
+                                listOf("laddoo_exam_prefs", "laddoo_health_prefs", "laddoo_expense_prefs").forEach { name ->
+                                    val sp = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+                                    val section = org.json.JSONObject()
+                                    sp.all.forEach { (k, v) ->
+                                        if (v is Set<*>) section.put(k, org.json.JSONArray(v.toList()))
+                                        else section.put(k, v)
+                                    }
+                                    root.put(name, section)
+                                }
+                                val file = java.io.File(context.getExternalFilesDir(null), "MyLaddoo_backup.json")
+                                file.writeText(root.toString(2))
+                                Toast.makeText(context, "Backup saved: ${file.name} ✅", Toast.LENGTH_LONG).show()
+                            }.onFailure {
+                                Toast.makeText(context, "Backup failed: ${it.message}", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = NovaEmerald, contentColor = Color(0xFF041118)),
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Backup", fontWeight = FontWeight.Bold) }
+                    OutlinedButton(
+                        onClick = {
+                            runCatching {
+                                val file = java.io.File(context.getExternalFilesDir(null), "MyLaddoo_backup.json")
+                                if (!file.exists()) {
+                                    Toast.makeText(context, "Koi backup file nahi mili!", Toast.LENGTH_SHORT).show()
+                                    return@runCatching
+                                }
+                                val root = org.json.JSONObject(file.readText())
+                                val keys = root.keys()
+                                while (keys.hasNext()) {
+                                    val name = keys.next()
+                                    val section = root.getJSONObject(name)
+                                    val editor = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit()
+                                    val sk = section.keys()
+                                    while (sk.hasNext()) {
+                                        val k = sk.next()
+                                        when (val v = section.get(k)) {
+                                            is Boolean -> editor.putBoolean(k, v)
+                                            is Int -> editor.putInt(k, v)
+                                            is Long -> editor.putLong(k, v)
+                                            is String -> editor.putString(k, v)
+                                            is org.json.JSONArray -> {
+                                                val set = mutableSetOf<String>()
+                                                for (i in 0 until v.length()) set.add(v.getString(i))
+                                                editor.putStringSet(k, set)
+                                            }
+                                        }
+                                    }
+                                    editor.apply()
+                                }
+                                Toast.makeText(context, "Data Restored! App restart karo ✅", Toast.LENGTH_LONG).show()
+                            }.onFailure {
+                                Toast.makeText(context, "Restore failed: ${it.message}", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Restore", color = NovaCyan) }
+                }
+            }
+
             Spacer(Modifier.height(20.dp))
         }
     }
