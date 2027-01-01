@@ -413,12 +413,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     // ---- Settings ----
     fun saveSettings(newSettings: AppSettings) {
-        prefs.saveSettings(newSettings)
+        try {
+            prefs.saveSettings(newSettings)
+        } catch (error: Exception) {
+            _uiState.update {
+                it.copy(toastMessage = error.message ?: "Secure storage unavailable. API key was not saved.")
+            }
+            return
+        }
+
         voiceManager.setLocale(newSettings.voiceLocale)
         _uiState.update {
             it.copy(
                 settings = newSettings,
-                toastMessage = "Settings saved!",
+                toastMessage = "Settings saved securely!",
                 status = computeStatus(it.isListening, it.isThinking, it.isSpeaking, newSettings.apiKey)
             )
         }
