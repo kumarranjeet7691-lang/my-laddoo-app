@@ -218,6 +218,10 @@ private fun NovaMainScaffold(
                     onClearChat = vm::clearChat,
                     onOpenNotes = { selectedTab = 5 },
                     onMorningBrief = vm::playMorningBrief,
+                    onModeChange = vm::setAiMode,
+                    onStopGeneration = vm::stopGeneration,
+                    onRegenerate = vm::regenerateLastResponse,
+                    onDeleteMessage = vm::deleteMessage,
                     onCameraClick = {
                         val hasCam = ContextCompat.checkSelfPermission(
                             context,
