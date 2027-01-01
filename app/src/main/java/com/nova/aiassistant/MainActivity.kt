@@ -68,10 +68,13 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         val lockEnabled = getSharedPreferences("laddoo_lock_prefs", MODE_PRIVATE)
             .getBoolean("pin_enabled", false)
-        if (lockEnabled) {
+        if (lockEnabled && !isChangingConfigurations) {
             unlockedState?.value = false
         }
     }
+
+    override fun onRetainCustomNonConfigurationInstance(): Any? =
+        unlockedState?.value
 
     override fun onResume() {
         super.onResume()
@@ -114,7 +117,10 @@ class MainActivity : ComponentActivity() {
                 mutableStateOf(LaddooThemeId.fromId(themePrefs.getString("theme_id", LaddooThemeId.MIDNIGHT_CYAN.id)))
             }
             var showSplash by remember { mutableStateOf(true) }
-            val unlockedValue = remember { mutableStateOf(!lockEnabled) }
+            val retainedUnlockState = lastCustomNonConfigurationInstance as? Boolean
+            val unlockedValue = remember {
+                mutableStateOf(if (lockEnabled) retainedUnlockState == true else true)
+            }
             unlockedState = unlockedValue
             var unlocked by unlockedValue
 
