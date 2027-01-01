@@ -2,6 +2,7 @@ package com.nova.aiassistant
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -37,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.nova.aiassistant.notifications.DailyNewsReceiver
 import com.nova.aiassistant.ui.MainViewModel
 import com.nova.aiassistant.ui.screens.AiHubScreen
 import com.nova.aiassistant.ui.screens.ChatScreen
@@ -55,6 +57,11 @@ private data class NavTab(val label: String, val icon: ImageVector)
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        DailyNewsReceiver.ensureChannel(this)
+        val examPrefs = getSharedPreferences("laddoo_exam_prefs", MODE_PRIVATE)
+        if (examPrefs.getBoolean("daily_notif_enabled", true)) {
+            DailyNewsReceiver.scheduleDailyReminder(this, 7, 0)
+        }
         setContent {
             NovaTheme {
                 NovaMainScaffold()
@@ -85,6 +92,22 @@ private fun NovaMainScaffold(vm: MainViewModel = viewModel()) {
             vm.toggleVoiceInput()
         } else {
             Toast.makeText(context, "Voice input ke liye mic permission zaroori hai.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val notifPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { _ -> }
+
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
         }
     }
 
