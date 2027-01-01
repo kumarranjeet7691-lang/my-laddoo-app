@@ -71,6 +71,7 @@ fun SettingsScreen(
     currentTheme: LaddooThemeId = LaddooThemeId.MIDNIGHT_CYAN,
     onThemeChange: (LaddooThemeId) -> Unit = {},
     onCheckUpdates: () -> Unit = {},
+    onLoadProviderKey: (AiProvider) -> String,
     onSaveSettings: (AppSettings) -> Unit,
     onTestConnection: (AppSettings) -> Unit,
     onAddMemory: (String) -> Unit,
@@ -139,6 +140,7 @@ fun SettingsScreen(
                             .border(1.dp, if (selected) NovaCyan else NovaBorder, RoundedCornerShape(12.dp))
                             .clickable {
                                 provider = item
+                                apiKey = onLoadProviderKey(item)
                                 model = item.defaultModel
                                 baseUrl = item.defaultBaseUrl
                             }
