@@ -34,10 +34,13 @@ import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.NoteAlt
+import androidx.compose.material.icons.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.WbSunny
@@ -69,7 +72,9 @@ import androidx.compose.foundation.Image
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import com.nova.aiassistant.R
+import com.nova.aiassistant.data.AiMode
 import com.nova.aiassistant.data.AssistantStatus
+import androidx.compose.ui.platform.LocalUriHandler
 import com.nova.aiassistant.data.ChatMessage
 import com.nova.aiassistant.data.MessageRole
 import com.nova.aiassistant.ui.NovaUiState
@@ -100,8 +105,13 @@ fun ChatScreen(
     onOpenNotes: () -> Unit = {},
     onMorningBrief: () -> Unit = {},
     onCameraClick: () -> Unit = {},
+    onModeChange: (AiMode) -> Unit = {},
+    onStopGeneration: () -> Unit = {},
+    onRegenerate: () -> Unit = {},
+    onDeleteMessage: (Long) -> Unit = {},
     onOpenSettings: () -> Unit
 ) {
+    val uriHandler = LocalUriHandler.current
     val listState = rememberLazyListState()
     val clipboard = LocalClipboardManager.current
 
@@ -196,6 +206,30 @@ fun ChatScreen(
 
         // Subtle tip removed so chat looks clean; users can still add an AI key in Settings anytime.
 
+        // AI Mode Selector Strip (Smart | Thinking | Web Search | Deep Research)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            AiMode.entries.forEach { mode ->
+                val active = state.aiMode == mode
+                Text(
+                    text = mode.label,
+                    color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                        .clickable { onModeChange(mode) }
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                )
+            }
+        }
+
         // Chat Body
         if (state.messages.isEmpty()) {
             EmptyChatWelcome(
@@ -216,7 +250,10 @@ fun ChatScreen(
                     ChatBubble(
                         message = msg,
                         onCopy = { clipboard.setText(AnnotatedString(msg.text)) },
-                        onSpeak = { onSpeakMessage(msg.text) }
+                        onSpeak = { onSpeakMessage(msg.text) },
+                        onDelete = { onDeleteMessage(msg.id) },
+                        onRegenerate = if (!msg.role.value.equals("user", true)) onRegenerate else null,
+                        onOpenUrl = { url -> runCatching { uriHandler.openUri(url) } }
                     )
                 }
                 if (state.isThinking) {
@@ -350,16 +387,17 @@ fun ChatScreen(
                     .size(48.dp)
                     .clip(CircleShape)
                     .background(
-                        Brush.linearGradient(listOf(NovaCyan, NovaViolet))
+                        if (state.isThinking) Brush.linearGradient(listOf(NovaRose, NovaRose))
+                        else Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary))
                     )
-                    .clickable(enabled = state.inputText.isNotBlank() && !state.isThinking) {
-                        onSend(state.inputText)
+                    .clickable(enabled = state.isThinking || state.inputText.isNotBlank()) {
+                        if (state.isThinking) onStopGeneration() else onSend(state.inputText)
                     },
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Send,
-                    contentDescription = "Send",
+                    imageVector = if (state.isThinking) Icons.Rounded.Stop else Icons.Rounded.Send,
+                    contentDescription = if (state.isThinking) "Stop" else "Send",
                     tint = Color(0xFF041118)
                 )
             }
@@ -436,7 +474,10 @@ private fun EmptyChatWelcome(
 private fun ChatBubble(
     message: ChatMessage,
     onCopy: () -> Unit,
-    onSpeak: () -> Unit
+    onSpeak: () -> Unit,
+    onDelete: () -> Unit,
+    onRegenerate: (() -> Unit)? = null,
+    onOpenUrl: (String) -> Unit = {}
 ) {
     val isUser = message.role == MessageRole.USER
     val timeText = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date(message.timestamp))
@@ -507,6 +548,31 @@ private fun ChatBubble(
                         )
                     }
                 }
+                if (!message.sourceUrl.isNullOrBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                            .clickable { onOpenUrl(message.sourceUrl) }
+                            .padding(horizontal = 10.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.OpenInNew,
+                            contentDescription = "Open source",
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = "Source: ${message.sourceName ?: "Web Link"}",
+                            color = MaterialTheme.colorScheme.primary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
             }
         }
 
@@ -523,19 +589,29 @@ private fun ChatBubble(
                     imageVector = Icons.Rounded.VolumeUp,
                     contentDescription = "Speak",
                     tint = NovaTextSecondary,
-                    modifier = Modifier
-                        .size(15.dp)
-                        .clickable { onSpeak() }
+                    modifier = Modifier.size(15.dp).clickable { onSpeak() }
                 )
                 Icon(
                     imageVector = Icons.Rounded.ContentCopy,
                     contentDescription = "Copy",
                     tint = NovaTextSecondary,
-                    modifier = Modifier
-                        .size(14.dp)
-                        .clickable { onCopy() }
+                    modifier = Modifier.size(14.dp).clickable { onCopy() }
                 )
+                if (onRegenerate != null) {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = "Regenerate",
+                        tint = NovaTextSecondary,
+                        modifier = Modifier.size(14.dp).clickable { onRegenerate() }
+                    )
+                }
             }
+            Icon(
+                imageVector = Icons.Rounded.DeleteOutline,
+                contentDescription = "Delete",
+                tint = NovaTextSecondary.copy(alpha = 0.7f),
+                modifier = Modifier.size(14.dp).clickable { onDelete() }
+            )
         }
     }
 }
