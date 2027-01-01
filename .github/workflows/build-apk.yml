@@ -29,6 +29,15 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      # Keep one stable debug signing certificate for sequential push-build APK updates.
+      # PR builds remain isolated and never write this cache.
+      - name: Restore stable debug signing key
+        if: github.event_name == 'push'
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: my-laddoo-debug-keystore-v1
+
       - name: Run Unit Tests & Build Debug APK
         run: gradle testDebugUnitTest assembleDebug --no-daemon
 
