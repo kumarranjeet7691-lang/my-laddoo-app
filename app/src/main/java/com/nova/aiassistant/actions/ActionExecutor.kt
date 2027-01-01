@@ -45,14 +45,18 @@ class ActionExecutor(
         val lower = input.trim().lowercase(Locale.getDefault())
 
         return when {
-            (lower.contains("torch") || lower.contains("flashlight") || lower.contains("flash light")) &&
-                (lower.contains("on") || lower.contains("chalu") || lower.contains("jala") || lower.contains("khol")) -> {
+            lower.startsWith("torch on") || lower.startsWith("flashlight on") ||
+                lower.startsWith("flash light on") || lower.startsWith("turn on torch") ||
+                lower.startsWith("turn on flashlight") || lower.startsWith("torch chalu") ||
+                lower.startsWith("flashlight chalu") || lower.startsWith("torch jala") -> {
                 val badge = execute(JSONObject().put("type", "torch").put("state", "on"))
                 Pair(if (badge.success) "Torch ON kar di hai." else badge.detail, badge)
             }
 
-            (lower.contains("torch") || lower.contains("flashlight") || lower.contains("flash light")) &&
-                (lower.contains("off") || lower.contains("band") || lower.contains("bujha")) -> {
+            lower.startsWith("torch off") || lower.startsWith("flashlight off") ||
+                lower.startsWith("flash light off") || lower.startsWith("turn off torch") ||
+                lower.startsWith("turn off flashlight") || lower.startsWith("torch band") ||
+                lower.startsWith("flashlight band") || lower.startsWith("torch bujha") -> {
                 val badge = execute(JSONObject().put("type", "torch").put("state", "off"))
                 Pair(if (badge.success) "Torch OFF kar di hai." else badge.detail, badge)
             }
@@ -69,27 +73,27 @@ class ActionExecutor(
                 } else null
             }
 
-            lower.contains("volume") && (lower.contains("mute") || lower.contains("silent")) -> {
+            (lower.startsWith("volume mute") || lower.startsWith("mute volume") || lower.startsWith("volume silent")) -> {
                 val badge = execute(JSONObject().put("type", "volume").put("level", "mute"))
                 Pair("Volume mute kar diya hai.", badge)
             }
 
-            lower.contains("volume") && (lower.contains("max") || lower.contains("full")) -> {
+            (lower.startsWith("volume max") || lower.startsWith("volume full")) -> {
                 val badge = execute(JSONObject().put("type", "volume").put("level", "max"))
                 Pair("Volume full kar diya hai.", badge)
             }
 
-            lower.contains("volume") && (lower.contains("up") || lower.contains("badha") || lower.contains("high")) -> {
+            (lower.startsWith("volume up") || lower.startsWith("volume badha") || lower.startsWith("awaaz badhao")) -> {
                 val badge = execute(JSONObject().put("type", "volume").put("level", "up"))
                 Pair("Volume badha diya hai.", badge)
             }
 
-            lower.contains("volume") && (lower.contains("down") || lower.contains("kam") || lower.contains("low")) -> {
+            (lower.startsWith("volume down") || lower.startsWith("volume kam") || lower.startsWith("awaaz kam")) -> {
                 val badge = execute(JSONObject().put("type", "volume").put("level", "down"))
                 Pair("Volume kam kar diya hai.", badge)
             }
 
-            lower.contains("alarm") -> {
+            lower.startsWith("set alarm") || lower.startsWith("alarm set") || lower.startsWith("alarm laga") || lower.startsWith("alarm for") || lower.startsWith("alarm at") -> {
                 val m = Regex("""(\d{1,2})(?::(\d{2}))?""").find(lower)
                 if (m != null) {
                     var hour = m.groupValues[1].toIntOrNull() ?: 7
@@ -107,7 +111,7 @@ class ActionExecutor(
                 } else null
             }
 
-            lower.contains("timer") -> {
+            lower.startsWith("set timer") || lower.startsWith("start timer") || lower.startsWith("timer for") || lower.startsWith("timer laga") -> {
                 val m = Regex("""(\d+)\s*(min|minute|minutes|sec|second|seconds|ghanta|hour)?""").find(lower)
                 if (m != null) {
                     val value = m.groupValues[1].toIntOrNull() ?: 1
@@ -122,8 +126,8 @@ class ActionExecutor(
                 } else null
             }
 
-            lower.startsWith("call ") -> {
-                val digits = lower.removePrefix("call ").filter { it.isDigit() || it == '+' }
+            lower.startsWith("call ") || lower.startsWith("dial ") -> {
+                val digits = lower.removePrefix("call ").removePrefix("dial ").filter { it.isDigit() || it == '+' }
                 if (digits.length >= 3) {
                     val badge = execute(JSONObject().put("type", "dial").put("number", digits))
                     Pair("Dialer open kar diya: $digits", badge)
@@ -131,7 +135,7 @@ class ActionExecutor(
             }
 
             lower.startsWith("note ") || lower.startsWith("note:") -> {
-                val content = input.substringAfter(" ").trim().removePrefix(":").trim()
+                val content = input.removePrefix(input.takeWhile { !it.isWhitespace() }).trim().removePrefix(":").trim()
                 if (content.isNotBlank()) {
                     val badge = execute(
                         JSONObject()
