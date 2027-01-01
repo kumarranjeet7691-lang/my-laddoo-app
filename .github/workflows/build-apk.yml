@@ -7,6 +7,11 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+# Newer commits supersede older branch/PR builds; avoid a queue of stale APK jobs.
+concurrency:
+  group: my-laddoo-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
