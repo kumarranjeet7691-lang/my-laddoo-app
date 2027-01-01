@@ -1,0 +1,470 @@
+package com.nova.aiassistant.ui.screens
+
+import android.content.Context
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.DirectionsWalk
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
+import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.WaterDrop
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.nova.aiassistant.ui.theme.NovaAmber
+import com.nova.aiassistant.ui.theme.NovaBg
+import com.nova.aiassistant.ui.theme.NovaBorder
+import com.nova.aiassistant.ui.theme.NovaCyan
+import com.nova.aiassistant.ui.theme.NovaEmerald
+import com.nova.aiassistant.ui.theme.NovaRose
+import com.nova.aiassistant.ui.theme.NovaSurface
+import com.nova.aiassistant.ui.theme.NovaSurfaceHigh
+import com.nova.aiassistant.ui.theme.NovaTextPrimary
+import com.nova.aiassistant.ui.theme.NovaTextSecondary
+import com.nova.aiassistant.ui.theme.NovaViolet
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.TimeUnit
+
+private val activityChecklist = listOf(
+    "Morning Walk / Run (30 min)",
+    "Yoga / Stretching (15 min)",
+    "Workout / Exercise",
+    "Healthy Home Food",
+    "No Junk Food Today"
+)
+
+private val moodOptions = listOf("😊 Happy", "😌 Calm", "😴 Tired", "😣 Cramps", "😫 Stressed")
+
+@Composable
+fun HealthScreen(
+    onAskHealthChat: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("laddoo_health_prefs", Context.MODE_PRIVATE) }
+    val todayKey = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()) }
+    val dateFmt = remember { SimpleDateFormat("d MMM yyyy", Locale.getDefault()) }
+
+    // Reset daily metrics when date changes
+    if (prefs.getString("daily_date", "") != todayKey) {
+        prefs.edit()
+            .putString("daily_date", todayKey)
+            .putInt("steps_today", 0)
+            .putInt("water_glasses", 0)
+            .putString("mood_today", "")
+            .putStringSet("activity_done", emptySet())
+            .apply()
+    }
+
+    var lastPeriodMillis by remember { mutableLongStateOf(prefs.getLong("last_period_ms", 0L)) }
+    var cycleLength by remember { mutableIntStateOf(prefs.getInt("cycle_length", 28)) }
+    var stepsToday by remember { mutableIntStateOf(prefs.getInt("steps_today", 0)) }
+    var waterGlasses by remember { mutableIntStateOf(prefs.getInt("water_glasses", 0)) }
+    var sleepHours by remember { mutableIntStateOf(prefs.getInt("sleep_hours", 7)) }
+    var moodToday by remember { mutableStateOf(prefs.getString("mood_today", "") ?: "") }
+    var doneActivities by remember {
+        mutableStateOf(prefs.getStringSet("activity_done", emptySet())?.toSet() ?: emptySet())
+    }
+
+    val stepGoal = 8000
+    val calories = (stepsToday * 0.04).toInt()
+    val distanceKm = String.format(Locale.getDefault(), "%.2f", stepsToday * 0.00075)
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(NovaBg)
+    ) {
+        // Header
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(NovaSurface)
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(Icons.Rounded.Favorite, contentDescription = null, tint = NovaRose, modifier = Modifier.size(26.dp))
+            Spacer(Modifier.width(10.dp))
+            Column {
+                Text("Health & Wellness", color = NovaTextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                Text("Period Tracker • Activity • Hydration • Sleep", color = NovaTextSecondary, fontSize = 11.sp)
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Period & Cycle Tracker Card
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF3E1529), Color(0xFF1F1638))))
+                    .border(1.dp, NovaRose.copy(alpha = 0.45f), RoundedCornerShape(20.dp))
+                    .padding(16.dp)
+            ) {
+                Text("Period & Cycle Tracker", color = NovaRose, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+
+                if (lastPeriodMillis == 0L) {
+                    Text(
+                        "Apne cycle track karne ke liye neeche button dabao jab period start ho.",
+                        color = NovaTextSecondary,
+                        fontSize = 13.sp
+                    )
+                } else {
+                    val daysPassed = TimeUnit.MILLISECONDS.toDays(System.currentTimeMillis() - lastPeriodMillis).toInt().coerceAtLeast(0)
+                    val cycleDay = (daysPassed % cycleLength) + 1
+                    val daysLeft = (cycleLength - (daysPassed % cycleLength)).let { if (it == 0) cycleLength else it }
+                    val nextCal = Calendar.getInstance().apply {
+                        timeInMillis = lastPeriodMillis
+                        add(Calendar.DAY_OF_YEAR, ((daysPassed / cycleLength) + 1) * cycleLength)
+                    }
+                    val phase = when {
+                        cycleDay in 1..5 -> "Period Phase"
+                        cycleDay in 6..12 -> "Follicular Phase"
+                        cycleDay in 13..16 -> "Ovulation Window (Est.)"
+                        else -> "Luteal Phase"
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column {
+                            Text("Day $cycleDay", color = NovaTextPrimary, fontSize = 24.sp, fontWeight = FontWeight.Bold)
+                            Text(phase, color = NovaRose, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text("Next in $daysLeft days", color = NovaAmber, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                            Text("Est. ${dateFmt.format(nextCal.time)}", color = NovaTextSecondary, fontSize = 11.sp)
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        "Last logged: ${dateFmt.format(Date(lastPeriodMillis))} • Cycle: $cycleLength days (estimate only)",
+                        color = NovaTextSecondary,
+                        fontSize = 11.sp
+                    )
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text("Cycle Length: $cycleLength days", color = NovaTextPrimary, fontSize = 12.sp)
+                    Row {
+                        IconButton(
+                            onClick = {
+                                if (cycleLength > 21) {
+                                    cycleLength -= 1
+                                    prefs.edit().putInt("cycle_length", cycleLength).apply()
+                                }
+                            },
+                            modifier = Modifier.size(30.dp)
+                        ) { Icon(Icons.Rounded.Remove, contentDescription = "Decrease", tint = NovaRose) }
+                        IconButton(
+                            onClick = {
+                                if (cycleLength < 40) {
+                                    cycleLength += 1
+                                    prefs.edit().putInt("cycle_length", cycleLength).apply()
+                                }
+                            },
+                            modifier = Modifier.size(30.dp)
+                        ) { Icon(Icons.Rounded.Add, contentDescription = "Increase", tint = NovaRose) }
+                    }
+                }
+
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        val now = System.currentTimeMillis()
+                        lastPeriodMillis = now
+                        prefs.edit().putLong("last_period_ms", now).apply()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = NovaRose, contentColor = Color.White),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Log Period Start (Aaj)", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+            }
+
+            // Physical Activity & Steps Card
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(NovaSurface)
+                    .border(1.dp, NovaBorder, RoundedCornerShape(18.dp))
+                    .padding(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Rounded.DirectionsWalk, contentDescription = null, tint = NovaCyan, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Physical Activity", color = NovaCyan, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text("$calories kcal • $distanceKm km", color = NovaEmerald, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "$stepsToday / $stepGoal steps",
+                    color = NovaTextPrimary,
+                    fontSize = 20.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(6.dp))
+                LinearProgressIndicator(
+                    progress = { (stepsToday.toFloat() / stepGoal).coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(RoundedCornerShape(4.dp)),
+                    color = NovaCyan,
+                    trackColor = NovaSurfaceHigh
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf(-500 to "-500", 500 to "+500", 1000 to "+1000").forEach { (delta, label) ->
+                        Text(
+                            text = label,
+                            color = NovaTextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(NovaSurfaceHigh)
+                                .border(1.dp, NovaBorder, RoundedCornerShape(10.dp))
+                                .clickable {
+                                    stepsToday = (stepsToday + delta).coerceAtLeast(0)
+                                    prefs.edit().putInt("steps_today", stepsToday).apply()
+                                }
+                                .padding(vertical = 8.dp),
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
+                }
+            }
+
+            // Water & Sleep Row
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                // Water
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(NovaSurface)
+                        .border(1.dp, NovaBorder, RoundedCornerShape(18.dp))
+                        .padding(14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(Icons.Rounded.WaterDrop, contentDescription = null, tint = NovaCyan, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.height(4.dp))
+                    Text("$waterGlasses / 8", color = NovaTextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text("Water Glasses", color = NovaTextSecondary, fontSize = 11.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Row {
+                        IconButton(
+                            onClick = {
+                                if (waterGlasses > 0) {
+                                    waterGlasses -= 1
+                                    prefs.edit().putInt("water_glasses", waterGlasses).apply()
+                                }
+                            },
+                            modifier = Modifier.size(30.dp)
+                        ) { Icon(Icons.Rounded.Remove, contentDescription = "Less", tint = NovaCyan) }
+                        IconButton(
+                            onClick = {
+                                if (waterGlasses < 15) {
+                                    waterGlasses += 1
+                                    prefs.edit().putInt("water_glasses", waterGlasses).apply()
+                                }
+                            },
+                            modifier = Modifier.size(30.dp)
+                        ) { Icon(Icons.Rounded.Add, contentDescription = "More", tint = NovaCyan) }
+                    }
+                }
+
+                // Sleep
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(NovaSurface)
+                        .border(1.dp, NovaBorder, RoundedCornerShape(18.dp))
+                        .padding(14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(Icons.Rounded.Bedtime, contentDescription = null, tint = NovaViolet, modifier = Modifier.size(22.dp))
+                    Spacer(Modifier.height(4.dp))
+                    Text("$sleepHours hrs", color = NovaTextPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Text("Sleep Last Night", color = NovaTextSecondary, fontSize = 11.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Row {
+                        IconButton(
+                            onClick = {
+                                if (sleepHours > 1) {
+                                    sleepHours -= 1
+                                    prefs.edit().putInt("sleep_hours", sleepHours).apply()
+                                }
+                            },
+                            modifier = Modifier.size(30.dp)
+                        ) { Icon(Icons.Rounded.Remove, contentDescription = "Less", tint = NovaViolet) }
+                        IconButton(
+                            onClick = {
+                                if (sleepHours < 14) {
+                                    sleepHours += 1
+                                    prefs.edit().putInt("sleep_hours", sleepHours).apply()
+                                }
+                            },
+                            modifier = Modifier.size(30.dp)
+                        ) { Icon(Icons.Rounded.Add, contentDescription = "More", tint = NovaViolet) }
+                    }
+                }
+            }
+
+            // Daily Mood
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(NovaSurface)
+                    .border(1.dp, NovaBorder, RoundedCornerShape(18.dp))
+                    .padding(14.dp)
+            ) {
+                Text("Aaj kaisa feel ho raha hai?", color = NovaCyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    moodOptions.forEach { mood ->
+                        val active = mood == moodToday
+                        Text(
+                            text = mood,
+                            color = if (active) Color(0xFF041118) else NovaTextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(if (active) NovaCyan else NovaSurfaceHigh)
+                                .clickable {
+                                    moodToday = mood
+                                    prefs.edit().putString("mood_today", mood).apply()
+                                }
+                                .padding(horizontal = 12.dp, vertical = 7.dp)
+                        )
+                    }
+                }
+            }
+
+            // Daily Activity Checklist
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(NovaSurface)
+                    .border(1.dp, NovaBorder, RoundedCornerShape(18.dp))
+                    .padding(14.dp)
+            ) {
+                Text(
+                    "Daily Fitness Checklist (${doneActivities.size}/${activityChecklist.size})",
+                    color = NovaCyan,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(Modifier.height(8.dp))
+                activityChecklist.forEach { task ->
+                    val checked = task in doneActivities
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .clickable {
+                                val next = if (checked) doneActivities - task else doneActivities + task
+                                doneActivities = next
+                                prefs.edit().putStringSet("activity_done", next).apply()
+                            }
+                            .padding(vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (checked) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                            contentDescription = null,
+                            tint = if (checked) NovaEmerald else NovaTextSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = task,
+                            color = if (checked) NovaTextSecondary else NovaTextPrimary,
+                            fontSize = 13.sp,
+                            textDecoration = if (checked) TextDecoration.LineThrough else null
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = { onAskHealthChat("Period cramps relief aur daily fitness tips batao Hindi mein") },
+                    colors = ButtonDefaults.buttonColors(containerColor = NovaViolet, contentColor = Color.White),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Ask My Laddoo Health Tips", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+            }
+            Spacer(Modifier.height(16.dp))
+        }
+    }
+}
