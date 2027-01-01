@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.nova.aiassistant.NovaApp
 import com.nova.aiassistant.actions.ActionExecutor
 import com.nova.aiassistant.ai.AiClient
+import com.nova.aiassistant.ai.WebSearchHelper
 import com.nova.aiassistant.data.ActionResultBadge
 import com.nova.aiassistant.data.AppSettings
 import com.nova.aiassistant.data.AssistantStatus
@@ -41,6 +42,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val prefs = app.preferences
     private val db = app.database
     private val aiClient = AiClient()
+    private val webSearchHelper = WebSearchHelper()
     private val actionExecutor = ActionExecutor(application, db)
 
     private val _uiState = MutableStateFlow(NovaUiState())
@@ -146,7 +148,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
-        // First check if user has no API key: run direct offline phone commands
+        // If user has no API key yet: run direct phone commands OR free live web search (DuckDuckGo + Wikipedia)!
         val settings = _uiState.value.settings
         if (settings.apiKey.isBlank()) {
             val offlineResult = actionExecutor.tryOfflineCommand(text)
@@ -154,11 +156,25 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 refreshLocalLists()
                 appendAssistantMessage(offlineResult.first, offlineResult.second, fromVoice)
             } else {
-                appendAssistantMessage(
-                    text = "Offline mode mein main Torch, Open App, Volume, Note, aur Google Search kar sakta hoon. Full AI power ke liye Settings tab mein apni free Gemini ya Groq API key daal do!",
-                    badge = ActionResultBadge("API Key Needed", "Settings -> API Key", false),
-                    speakIfEnabled = fromVoice
-                )
+                viewModelScope.launch {
+                    val webAnswer = webSearchHelper.lookup(text)
+                    if (webAnswer != null) {
+                        appendAssistantMessage(
+                            text = "${webAnswer.title}:\n\n${webAnswer.summary}",
+                            badge = ActionResultBadge("Online • ${webAnswer.source}", "No API key needed", true),
+                            speakIfEnabled = fromVoice
+                        )
+                    } else {
+                        val searchBadge = actionExecutor.execute(
+                            JSONObject().put("type", "search").put("query", text)
+                        )
+                        appendAssistantMessage(
+                            text = "Maine Google pe \"$text\" search kar diya hai! Aur smart AI replies ke liye Settings mein free Gemini/Groq API key bhi daal sakte ho.",
+                            badge = searchBadge,
+                            speakIfEnabled = fromVoice
+                        )
+                    }
+                }
             }
             return
         }
@@ -186,17 +202,26 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 appendAssistantMessage(displayText, badge, settings.autoSpeak || fromVoice)
             }.onFailure { err ->
-                // Fallback to offline command if network/API failed
+                // Fallback to offline command OR free live web lookup if network/API failed
                 val offlineResult = actionExecutor.tryOfflineCommand(text)
                 if (offlineResult != null) {
                     refreshLocalLists()
                     appendAssistantMessage(offlineResult.first, offlineResult.second, fromVoice)
                 } else {
-                    appendAssistantMessage(
-                        text = err.message ?: "Kuch gadbad ho gayi. Dobara try karo.",
-                        badge = ActionResultBadge("Error", "Check API key / internet", false),
-                        speakIfEnabled = false
-                    )
+                    val webAnswer = webSearchHelper.lookup(text)
+                    if (webAnswer != null) {
+                        appendAssistantMessage(
+                            text = "${webAnswer.title}:\n\n${webAnswer.summary}",
+                            badge = ActionResultBadge("Online • ${webAnswer.source}", "Live Web Answer", true),
+                            speakIfEnabled = fromVoice
+                        )
+                    } else {
+                        appendAssistantMessage(
+                            text = err.message ?: "Kuch gadbad ho gayi. Dobara try karo.",
+                            badge = ActionResultBadge("Error", "Check API key / internet", false),
+                            speakIfEnabled = false
+                        )
+                    }
                 }
             }
         }
