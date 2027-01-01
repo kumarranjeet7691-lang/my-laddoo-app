@@ -78,29 +78,29 @@ import java.util.Date
 import java.util.Locale
 
 private val motivationQuotes = listOf(
-    "Aaj ka 1 ghanta tumhare sapno ki sarkari naukri ka ek step hai. Rukna mat!",
-    "SSC ho ya UPSC — jeet uski hoti hai jo roz thoda-thoda consistent padhta hai.",
-    "Jo log aaj aaram kar rahe hain, kal wo tumhara selection list mein naam dekhenge!",
-    "Ek mock test roz, ek revision roz — selection pakka hai bas bharosa rakho.",
-    "Thakan lage toh yaad rakhna: maa-baap ki muskaan sabse bada motivation hai.",
-    "Hard work beats talent when talent doesn't revise! Aaj ka target poora karo.",
-    "Chhoti-chhoti daily jeet hi bade rank banati hai. Shuru karo abhi!",
-    "Officer banne ka rasta books aur discipline se hokar jaata hai. Lag jao!"
+    "One focused hour today brings you one step closer to ASO in CSS. Stay consistent!",
+    "SSC CGL rewards daily discipline — small steps every single day build top ranks.",
+    "Revise yesterday's mistakes, solve today's mock, and improve by 1% every day.",
+    "Consistency beats intensity. Complete your daily target before you call it a day.",
+    "Your future self will thank you for the mock test you didn't skip today.",
+    "Hard work beats talent when talent doesn't revise. Stay locked in!",
+    "Every formula mastered and every idiom revised pushes your score higher.",
+    "Focus, accuracy, and daily revision — that's the winning SSC CGL formula."
 )
 
 private val examList = listOf("SSC CGL", "UPSC CSE", "SSC CHSL", "RRB NTPC", "IBPS / SBI", "State PCS")
 
 private val studyFlashcards = listOf(
-    "Article 21" to "Protection of Life & Personal Liberty (Right to Privacy bhi ismein aata hai!)",
-    "Article 32" to "Right to Constitutional Remedies — Dr. Ambedkar ne 'Heart & Soul' kaha.",
+    "Article 21" to "Protection of Life and Personal Liberty (includes Right to Privacy).",
+    "Article 32" to "Right to Constitutional Remedies — called 'Heart & Soul' by Dr. B. R. Ambedkar.",
     "SI Unit of Force" to "Newton (N) = kg·m/s²",
-    "Speed of Light" to "3 × 10⁸ m/s (vacuum mein)",
-    "Idiom: Break the ice" to "Pehli baar baatcheet shuru karna / jhijhak todna",
-    "Idiom: Burn the midnight oil" to "Der raat tak mehnat karke padhai ya kaam karna",
-    "a² - b²" to "(a + b)(a - b)",
-    "Compound Interest" to "A = P(1 + r/100)ⁿ, CI = A - P",
-    "Quit India Movement" to "8 August 1942 — Gandhi ji ne 'Do or Die' naara diya.",
-    "Highest Peak in India" to "K2 / Godwin-Austen (8,611 m) • Kanchenjunga (8,586 m, fully inside India control)"
+    "Speed of Light" to "3 × 10⁸ m/s in a vacuum",
+    "Idiom: Break the ice" to "To initiate conversation and ease tension in a social setting.",
+    "Idiom: Burn the midnight oil" to "To study or work late into the night.",
+    "a² − b²" to "(a + b)(a − b)",
+    "Compound Interest" to "A = P(1 + r/100)ⁿ, CI = A − P",
+    "Quit India Movement" to "Launched on 8 August 1942 with the call 'Do or Die'.",
+    "Highest Peak in India" to "K2 / Godwin-Austen (8,611 m) • Kanchenjunga (8,586 m, highest peak administered by India)"
 )
 
 private val dailyChecklistItems = listOf(
