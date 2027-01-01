@@ -6,17 +6,17 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-val NovaBg = Color(0xFF080B14)
-val NovaSurface = Color(0xFF101626)
-val NovaSurfaceHigh = Color(0xFF18223A)
+val NovaBg = Color(0xFF07090F)
+val NovaSurface = Color(0xFF0E121C)
+val NovaSurfaceHigh = Color(0xFF161C2B)
 val NovaCyan = Color(0xFF22D3EE)
 val NovaViolet = Color(0xFF8B5CF6)
 val NovaEmerald = Color(0xFF34D399)
 val NovaAmber = Color(0xFFFBBF24)
 val NovaRose = Color(0xFFFB7185)
-val NovaTextPrimary = Color(0xFFF1F5F9)
-val NovaTextSecondary = Color(0xFF94A3B8)
-val NovaBorder = Color(0xFF243252)
+val NovaTextPrimary = Color(0xFFF4F6FB)
+val NovaTextSecondary = Color(0xFF8E9AB0)
+val NovaBorder = Color(0xFF232C40)
 
 enum class LaddooThemeId(val id: String, val label: String, val swatch: Color) {
     NOCTRA_PURPLE("noctra", "Noctra Purple", Color(0xFFA855F7)),
@@ -108,7 +108,7 @@ private val LightScheme = lightColorScheme(
 
 @Composable
 fun NovaTheme(
-    themeId: LaddooThemeId = LaddooThemeId.MIDNIGHT_CYAN,
+    themeId: LaddooThemeId = LaddooThemeId.NOCTRA_PURPLE,
     content: @Composable () -> Unit
 ) {
     val scheme = when (themeId) {
