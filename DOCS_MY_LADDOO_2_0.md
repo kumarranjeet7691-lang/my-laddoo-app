@@ -41,6 +41,8 @@
 - `QUERY_ALL_PACKAGES` — launching installed apps by voice command
 
 ## 5. Provider Setup (Create Your Own Accounts)
+
+- **Gemini default model:** `gemini-3.5-flash-lite`. Existing saved `gemini-2.5-flash` selections are migrated automatically because Gemini 2.5 Flash was retired on October 20, 2026. Verify current model availability in the official Gemini model lifecycle documentation before future releases.
 - **DeepSeek:** https://platform.deepseek.com
 - **Qwen (DashScope):** https://dashscope.console.aliyun.com
 - **Google Gemini:** https://aistudio.google.com/apikey
