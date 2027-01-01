@@ -572,6 +572,122 @@ fun HealthScreen(
                 }
             }
 
+            // Skincare Barrier & Irritant Ingredient Scanner (Sensitive Skin)
+            var skProdName by remember { mutableStateOf("") }
+            var skIngredients by remember { mutableStateOf("") }
+            var skScanResult by remember { mutableStateOf<String?>(null) }
+            val amDoneKey = "sk_am_done_$todayKey"
+            val pmDoneKey = "sk_pm_done_$todayKey"
+            var amDone by remember { mutableStateOf(prefs.getBoolean(amDoneKey, false)) }
+            var pmDone by remember { mutableStateOf(prefs.getBoolean(pmDoneKey, false)) }
+            var bloodGroup by remember { mutableStateOf(prefs.getString("blood_group", "") ?: "") }
+            var allergies by remember { mutableStateOf(prefs.getString("allergies", "") ?: "") }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(NovaSurface)
+                    .border(1.dp, NovaBorder, RoundedCornerShape(18.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Skincare Barrier & Irritant Scanner", color = NovaRose, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("Sensitive skin priority: fragrance-free, gentle & patch test first.", color = NovaTextSecondary, fontSize = 11.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        if (amDone) "AM Routine ✅" else "AM Routine",
+                        color = if (amDone) Color(0xFF041118) else NovaTextPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (amDone) NovaEmerald else NovaSurfaceHigh)
+                            .clickable {
+                                amDone = !amDone
+                                prefs.edit().putBoolean(amDoneKey, amDone).apply()
+                            }
+                            .padding(vertical = 8.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                    Text(
+                        if (pmDone) "PM Routine ✅" else "PM Routine",
+                        color = if (pmDone) Color(0xFF041118) else NovaTextPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(if (pmDone) NovaViolet else NovaSurfaceHigh)
+                            .clickable {
+                                pmDone = !pmDone
+                                prefs.edit().putBoolean(pmDoneKey, pmDone).apply()
+                            }
+                            .padding(vertical = 8.dp),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                    )
+                }
+                androidx.compose.material3.OutlinedTextField(
+                    value = skProdName,
+                    onValueChange = { skProdName = it },
+                    label = { Text("Product Name", fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    value = skIngredients,
+                    onValueChange = { skIngredients = it },
+                    label = { Text("Paste Ingredients to Scan", fontSize = 12.sp) },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    onClick = {
+                        val irritants = listOf("fragrance", "parfum", "alcohol denat", "sodium lauryl sulfate", "sls", "essential oil", "peppermint", "eucalyptus", "witch hazel")
+                        val lower = skIngredients.lowercase(Locale.getDefault())
+                        val found = irritants.filter { lower.contains(it) }
+                        skScanResult = if (found.isNotEmpty()) {
+                            "⚠ Flagged irritants: ${found.joinToString(", ")} (Patch test first!)"
+                        } else {
+                            "✓ No common irritant flags detected in ${skProdName.ifBlank { "product" }}."
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = NovaRose, contentColor = Color.White),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Scan Ingredients", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+                if (!skScanResult.isNullOrBlank()) {
+                    Text(skScanResult!!, color = if (skScanResult!!.startsWith("⚠")) NovaAmber else NovaEmerald, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            // Medical Profile Vault (Private)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(NovaSurface)
+                    .border(1.dp, NovaBorder, RoundedCornerShape(18.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Health Profile Vault (Private)", color = NovaCyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                androidx.compose.material3.OutlinedTextField(
+                    value = bloodGroup,
+                    onValueChange = { bloodGroup = it; prefs.edit().putString("blood_group", it).apply() },
+                    label = { Text("Blood Group (e.g. O+)", fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                androidx.compose.material3.OutlinedTextField(
+                    value = allergies,
+                    onValueChange = { allergies = it; prefs.edit().putString("allergies", it).apply() },
+                    label = { Text("Allergies / Conditions", fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
             // 7-Day Weekly Progress Chart
             var chartMetric by remember { mutableIntStateOf(0) } // 0=Steps, 1=Water, 2=Study
             val examPrefsChart = remember { context.getSharedPreferences("laddoo_exam_prefs", Context.MODE_PRIVATE) }
