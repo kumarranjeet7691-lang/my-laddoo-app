@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nova.aiassistant.ai.ExamQuestionFetcher
 import com.nova.aiassistant.notifications.DailyNewsReceiver
+import com.nova.aiassistant.study.StudyStreakCalculator
 import com.nova.aiassistant.ui.theme.NovaAmber
 import com.nova.aiassistant.ui.theme.NovaBg
 import com.nova.aiassistant.ui.theme.NovaBorder
@@ -259,7 +260,7 @@ fun ExamsScreen(
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text("Govt Exam Hub", color = NovaTextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                    Text("Daily News • SSC/UPSC PYQ • Alerts", color = NovaTextSecondary, fontSize = 11.sp)
+                    Text("Daily study • GK practice • Mock tests", color = NovaTextSecondary, fontSize = 11.sp)
                 }
             }
             Row(
@@ -325,7 +326,7 @@ fun ExamsScreen(
                 Button(
                     onClick = {
                         if (!doneToday) {
-                            streak += 1
+                            streak = StudyStreakCalculator.nextStreak(streak, lastDoneDate, todayKey)
                             lastDoneDate = todayKey
                             prefs.edit()
                                 .putInt("streak", streak)
@@ -442,8 +443,8 @@ fun ExamsScreen(
                         Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = NovaAmber, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
                         Column {
-                            Text("Daily News & SSC Alert (7:00 AM)", color = NovaTextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                            Text("Roz subah newspaper & naye questions ka notification", color = NovaTextSecondary, fontSize = 11.sp)
+                            Text("Daily Study Reminder (7:00 AM)", color = NovaTextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text("Reminder only — newspaper links and practice questions open inside Exams", color = NovaTextSecondary, fontSize = 11.sp)
                         }
                     }
                     Switch(
@@ -483,7 +484,7 @@ fun ExamsScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.Newspaper, contentDescription = null, tint = NovaCyan, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text("Daily Newspapers (App ke andar hi)", color = NovaCyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text("Newspaper & Current-Affairs Links", color = NovaCyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 }
                 Spacer(Modifier.height(10.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -510,7 +511,7 @@ fun ExamsScreen(
                 }
             }
 
-            // Auto-Updating SSC / PYQ Quiz Bank
+            // Built-in practice questions + external General Knowledge trivia
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -526,7 +527,7 @@ fun ExamsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "SSC & GK Quiz (${quizIdx + 1}/${quizList.size})",
+                            "GK & General Studies Practice (${quizIdx + 1}/${quizList.size})",
                             color = NovaCyan,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold
@@ -560,7 +561,7 @@ fun ExamsScreen(
                                                 Toast.makeText(context, "Naye questions update ho gaye (${updated.size})!", Toast.LENGTH_SHORT).show()
                                             }
                                             .onFailure {
-                                                Toast.makeText(context, "Internet check karo — PYQ bank ready hai!", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(context, "Internet check karo — built-in practice questions abhi bhi available hain.", Toast.LENGTH_SHORT).show()
                                             }
                                         isUpdatingQuiz = false
                                     }
@@ -1223,8 +1224,8 @@ fun ExamsScreen(
                             .clip(RoundedCornerShape(8.dp))
                             .background(androidx.compose.material3.MaterialTheme.colorScheme.primary)
                             .clickable {
-                                val weakTop = syllabusMap.entries.firstOrNull { it.value == "Needs Improvement" || it.value == "Not Started" }?.key ?: "Maths PYQs"
-                                twoHourPlan = "⚡ 120-Min Emergency SSC Plan:\n• 45 min: $weakTop (High-ROI PYQs)\n• 30 min: English Vocab + Cloze Test\n• 25 min: Reasoning Speed Set (25 Qs)\n• 20 min: Error Notebook + Daily Current Affairs"
+                                val weakTop = syllabusMap.entries.firstOrNull { it.value == "Needs Improvement" || it.value == "Not Started" }?.key ?: "Maths Practice Questions"
+                                twoHourPlan = "⚡ 120-Min Emergency SSC Plan:\n• 45 min: $weakTop (focused practice questions)\n• 30 min: English Vocab + Cloze Test\n• 25 min: Reasoning Speed Set (25 Qs)\n• 20 min: Error Notebook + Daily Current Affairs"
                                 onSpeakText("Sirf do ghante hain toh 45 minute weak topic PYQ, 30 minute English, 25 minute Reasoning aur 20 minute Error Notebook revise karo.")
                             }
                             .padding(horizontal = 10.dp, vertical = 5.dp)
@@ -1309,7 +1310,7 @@ fun ExamsScreen(
                 sNum >= 155 -> "Est. Top 3–5% (Strong Tier-1)"
                 sNum >= 140 -> "Est. Top 8–12% (Competitive)"
                 sNum >= 120 -> "Est. Top 20–30% (Push +20 marks)"
-                else -> "Foundation Stage (Focus PYQs & Error Notebook)"
+                else -> "Foundation Stage (Focus concepts & Error Notebook)"
             }
 
             Column(
@@ -1358,7 +1359,7 @@ fun ExamsScreen(
                             .filter { it.value == "Needs Improvement" || it.value == "Not Started" }
                             .map { it.key }
                             .take(3)
-                            .ifEmpty { listOf("Quantitative Aptitude PYQs", "English Vocabulary") }
+                            .ifEmpty { listOf("Quantitative Aptitude Practice", "English Vocabulary") }
                         onAskChat("Create a 5-question MCQ practice test ONLY from my weak SSC CGL topics: ${weakList.joinToString(", ")}. Include answers and short explanations at the end.")
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = NovaViolet, contentColor = Color.White),
