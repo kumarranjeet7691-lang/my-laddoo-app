@@ -397,6 +397,67 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun playMorningBrief() {
+        val prefsExam = app.getSharedPreferences("laddoo_exam_prefs", android.content.Context.MODE_PRIVATE)
+        val prefsHealth = app.getSharedPreferences("laddoo_health_prefs", android.content.Context.MODE_PRIVATE)
+        val name = _uiState.value.settings.userName.ifBlank { "Dost" }
+        val streak = prefsExam.getInt("streak", 0)
+        val exam = prefsExam.getString("target_exam", "SSC CGL") ?: "SSC CGL"
+        val steps = prefsHealth.getInt("steps_today", 0)
+        val water = prefsHealth.getInt("water_glasses", 0)
+        val dateStr = java.text.SimpleDateFormat("EEEE, d MMMM", java.util.Locale.getDefault()).format(java.util.Date())
+        val timeStr = java.text.SimpleDateFormat("hh:mm a", java.util.Locale.getDefault()).format(java.util.Date())
+
+        val brief = "Namaste $name! Aaj $dateStr hai aur abhi $timeStr hue hain. " +
+            "Tumhara target $exam hai aur study streak $streak din ki hai. " +
+            "Aaj ke steps $steps hain aur paani $water glass hua hai. " +
+            "Consistency hi jeet ki chaabi hai — aaj apna best do!"
+
+        appendAssistantMessage(
+            text = brief,
+            badge = ActionResultBadge("Morning Brief", "Audio Ready", true),
+            speakIfEnabled = true
+        )
+    }
+
+    fun solvePhotoDoubt(bitmap: android.graphics.Bitmap) {
+        val stream = java.io.ByteArrayOutputStream()
+        bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 78, stream)
+        val base64 = android.util.Base64.encodeToString(stream.toByteArray(), android.util.Base64.NO_WRAP)
+
+        val userMsg = ChatMessage(role = MessageRole.USER, text = "📷 Photo doubt bheja — step by step solve karo!")
+        val userId = db.insertMessage(userMsg)
+        _uiState.update {
+            it.copy(
+                messages = it.messages + userMsg.copy(id = userId),
+                isThinking = true,
+                status = AssistantStatus.THINKING
+            )
+        }
+
+        val settings = _uiState.value.settings
+        viewModelScope.launch {
+            val res = aiClient.solveImageWithGemini(
+                settings = settings,
+                jpegBase64 = base64,
+                prompt = "Solve this exam question or explain this image clearly step-by-step in simple Hinglish."
+            )
+            res.onSuccess { answer ->
+                appendAssistantMessage(
+                    text = answer,
+                    badge = ActionResultBadge("Photo Solved", "Gemini Vision", true),
+                    speakIfEnabled = settings.autoSpeak
+                )
+            }.onFailure { err ->
+                appendAssistantMessage(
+                    text = err.message ?: "Photo solve karne ke liye Settings mein free Google Gemini API key daalo.",
+                    badge = ActionResultBadge("Vision Key Needed", "Settings -> Gemini", false),
+                    speakIfEnabled = false
+                )
+            }
+        }
+    }
+
     private fun refreshLocalLists() {
         _uiState.update {
             it.copy(
