@@ -8,8 +8,14 @@ import com.google.crypto.tink.aead.AeadConfig
 import com.google.crypto.tink.integration.android.AndroidKeysetManager
 
 /**
- * Hardware/OS Android Keystore-backed AES-256-GCM encryption via Google Tink.
- * Used to encrypt sensitive API credentials at rest inside app-private storage.
+ * Android Keystore-backed AES-256-GCM encryption via Google Tink.
+ *
+ * Security contract:
+ * - Never return or persist plaintext when encryption is unavailable.
+ * - Legacy plaintext values may be read for migration, but callers must only
+ *   replace them after a successful encrypted write.
+ * - Decryption failures return an empty value; callers should prompt the user
+ *   to enter the credential again rather than silently using corrupted data.
  */
 class SecureKeyStore(context: Context) {
     private val aead: Aead? = runCatching {
@@ -23,18 +29,29 @@ class SecureKeyStore(context: Context) {
         keysetHandle.getPrimitive(Aead::class.java)
     }.getOrNull()
 
+    /**
+     * Encrypts a credential or fails closed. The caller must not persist the
+     * value unless this function succeeds.
+     */
+    @Throws(IllegalStateException::class)
     fun encrypt(plainText: String): String {
         if (plainText.isBlank()) return ""
-        val engine = aead ?: return plainText
-        return runCatching {
+        val engine = aead ?: throw IllegalStateException("Secure storage is unavailable. API key was not saved.")
+        return try {
             val cipher = engine.encrypt(plainText.toByteArray(Charsets.UTF_8), ASSOCIATED_DATA)
             ENC_PREFIX + Base64.encodeToString(cipher, Base64.NO_WRAP)
-        }.getOrDefault(plainText)
+        } catch (error: Exception) {
+            throw IllegalStateException("Could not encrypt API key. API key was not saved.", error)
+        }
     }
 
+    /**
+     * Reads encrypted values. Unprefixed values are returned only to support
+     * one-time legacy migration by NovaPreferences.
+     */
     fun decrypt(storedValue: String): String {
         if (storedValue.isBlank()) return ""
-        if (!storedValue.startsWith(ENC_PREFIX)) return storedValue // seamless legacy migration
+        if (!storedValue.startsWith(ENC_PREFIX)) return storedValue
         val engine = aead ?: return ""
         return runCatching {
             val raw = Base64.decode(storedValue.removePrefix(ENC_PREFIX), Base64.NO_WRAP)
