@@ -83,6 +83,7 @@ fun SettingsScreen(
     var model by remember(settings.model) { mutableStateOf(settings.model) }
     var baseUrl by remember(settings.baseUrl) { mutableStateOf(settings.baseUrl) }
     var voiceLocale by remember(settings.voiceLocale) { mutableStateOf(settings.voiceLocale) }
+    var appLanguage by remember(settings.appLanguage) { mutableStateOf(settings.appLanguage) }
     var autoSpeak by remember(settings.autoSpeak) { mutableStateOf(settings.autoSpeak) }
     var userName by remember(settings.userName) { mutableStateOf(settings.userName) }
     var customInstructions by remember(settings.customInstructions) { mutableStateOf(settings.customInstructions) }
@@ -104,6 +105,7 @@ fun SettingsScreen(
         model = model,
         baseUrl = baseUrl,
         voiceLocale = voiceLocale,
+        appLanguage = appLanguage,
         autoSpeak = autoSpeak,
         userName = userName,
         customInstructions = customInstructions
@@ -269,7 +271,7 @@ fun SettingsScreen(
                 OutlinedTextField(
                     value = userName,
                     onValueChange = { userName = it },
-                    label = { Text("Tumhara Naam") },
+                    label = { Text("Your Name") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -282,9 +284,37 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(10.dp))
+                Text("Language", color = NovaTextSecondary, fontSize = 12.sp)
+                Spacer(Modifier.height(6.dp))
+                val appLanguages = listOf("en" to "English", "hi" to "Hindi", "hinglish" to "Hinglish")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    appLanguages.forEach { (code, label) ->
+                        val active = appLanguage == code
+                        Text(
+                            text = label,
+                            color = if (active) Color(0xFF041118) else NovaTextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) NovaCyan else NovaSurfaceHigh)
+                                .clickable {
+                                    appLanguage = code
+                                    voiceLocale = if (code == "hi") "hi-IN" else "en-IN"
+                                    customInstructions = when (code) {
+                                        "hi" -> "Reply clearly and naturally in Hindi (Devanagari). Be sharp, helpful, and concise."
+                                        "hinglish" -> "Reply naturally in Hinglish. Be sharp, helpful, and concise."
+                                        else -> "Reply clearly and naturally in proper English. Be sharp, helpful, and concise."
+                                    }
+                                }
+                                .padding(horizontal = 14.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
                 Text("Voice Language", color = NovaTextSecondary, fontSize = 12.sp)
                 Spacer(Modifier.height(6.dp))
-                val locales = listOf("en-IN" to "Hinglish", "hi-IN" to "Hindi", "en-US" to "English")
+                val locales = listOf("en-IN" to "English (IN)", "hi-IN" to "Hindi", "en-US" to "English (US)")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     locales.forEach { (tag, label) ->
                         val active = voiceLocale == tag
@@ -309,7 +339,7 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Auto-Speak Replies", color = NovaTextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                        Text("Sirf voice se puchhne par bol kar jawab do (typing par silent)", color = NovaTextSecondary, fontSize = 11.sp)
+                        Text("Only speak replies for voice input (silent when typing)", color = NovaTextSecondary, fontSize = 11.sp)
                     }
                     Switch(
                         checked = autoSpeak,
