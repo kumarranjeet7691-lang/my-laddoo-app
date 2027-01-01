@@ -226,6 +226,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
+        // Greetings and simple utilities stay conversational even in search modes.
+        if (settings.apiKey.isNotBlank() && !webSearchHelper.isSearchWorthy(text)) {
+            val localSmart = tryLocalConversationalOrUtility(text, settings.userName)
+            if (localSmart != null) {
+                appendAssistantMessage(
+                    requestId = requestId,
+                    text = localSmart,
+                    badge = ActionResultBadge("My Laddoo", mode.label, true),
+                    speakIfEnabled = fromVoice,
+                    aiMode = mode.label
+                )
+                return
+            }
+        }
+
         // 2. No API key configured: honest local handling (NO garbage Wikipedia search for greetings!)
         if (settings.apiKey.isBlank()) {
             val localSmart = tryLocalConversationalOrUtility(text, settings.userName)
@@ -286,6 +301,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             } else null
 
             if (requestId != requestCounter.get()) return@launch
+
+            if (
+                (mode == AiMode.WEB_SEARCH || mode == AiMode.DEEP_RESEARCH) &&
+                webSearchHelper.isSearchWorthy(text) &&
+                webContext == null
+            ) {
+                appendAssistantMessage(
+                    requestId = requestId,
+                    text = "Is query ke liye verified quick-search result nahi mila. Query ko chhota ya zyada specific karke dobara try karo. Main bina source ke ise researched answer nahi bataunga.",
+                    badge = ActionResultBadge("No Search Result", "No relevant source was retrieved", false),
+                    speakIfEnabled = false,
+                    aiMode = mode.label
+                )
+                return@launch
+            }
 
             val result = aiClient.generateReply(
                 settings = settings,
