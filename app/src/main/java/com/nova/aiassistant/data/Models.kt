@@ -11,7 +11,7 @@ enum class AiProvider(
     GEMINI(
         id = "gemini",
         displayName = "Google Gemini",
-        defaultModel = "gemini-2.5-flash",
+        defaultModel = "gemini-3.5-flash-lite",
         defaultBaseUrl = "https://generativelanguage.googleapis.com",
         keyHint = "AIza...",
         isFreeTier = true
