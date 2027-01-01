@@ -2,6 +2,14 @@ package com.nova.aiassistant.ai
 
 import com.nova.aiassistant.data.AiProvider
 
+/**
+ * Capabilities exposed by the My Laddoo client implementation today,
+ * not every feature advertised by the underlying provider.
+ *
+ * Speech input uses Android SpeechRecognizer and is not provider audio input.
+ * Chat currently uses non-streaming HTTP requests; model action tags are not
+ * provider-native function calling; document upload/processing is not wired.
+ */
 data class ProviderCapabilities(
     val text: Boolean,
     val imageVision: Boolean,
@@ -23,60 +31,14 @@ data class ProviderCapabilities(
 }
 
 object ProviderCapabilityRegistry {
-    fun forProvider(provider: AiProvider): ProviderCapabilities = when (provider) {
-        AiProvider.GEMINI -> ProviderCapabilities(
-            text = true,
-            imageVision = true,
-            audioInput = true,
-            streaming = true,
-            toolCalling = true,
-            reasoning = true,
-            fileProcessing = true
-        )
-        AiProvider.OPENAI -> ProviderCapabilities(
-            text = true,
-            imageVision = true,
-            audioInput = false,
-            streaming = true,
-            toolCalling = true,
-            reasoning = true,
-            fileProcessing = true
-        )
-        AiProvider.DEEPSEEK -> ProviderCapabilities(
-            text = true,
-            imageVision = false,
-            audioInput = false,
-            streaming = true,
-            toolCalling = true,
-            reasoning = true,
-            fileProcessing = false
-        )
-        AiProvider.QWEN -> ProviderCapabilities(
-            text = true,
-            imageVision = false,
-            audioInput = false,
-            streaming = true,
-            toolCalling = true,
-            reasoning = true,
-            fileProcessing = false
-        )
-        AiProvider.GROQ -> ProviderCapabilities(
-            text = true,
-            imageVision = false,
-            audioInput = false,
-            streaming = true,
-            toolCalling = true,
-            reasoning = false,
-            fileProcessing = false
-        )
-        AiProvider.OPENROUTER -> ProviderCapabilities(
-            text = true,
-            imageVision = false,
-            audioInput = false,
-            streaming = true,
-            toolCalling = false,
-            reasoning = true,
-            fileProcessing = false
-        )
-    }
+    fun forProvider(provider: AiProvider): ProviderCapabilities = ProviderCapabilities(
+        text = true,
+        // AiClient.solveImageWithGemini is the only implemented provider-native vision path.
+        imageVision = provider == AiProvider.GEMINI,
+        audioInput = false,
+        streaming = false,
+        toolCalling = false,
+        reasoning = false,
+        fileProcessing = false
+    )
 }
