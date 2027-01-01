@@ -30,13 +30,17 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AttachFile
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
+import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.NoteAlt
 import androidx.compose.material.icons.rounded.OpenInNew
@@ -46,6 +50,8 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -56,6 +62,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -105,6 +114,9 @@ fun ChatScreen(
     onOpenNotes: () -> Unit = {},
     onMorningBrief: () -> Unit = {},
     onCameraClick: () -> Unit = {},
+    onPickPhotoClick: () -> Unit = {},
+    onPickFileClick: () -> Unit = {},
+    onRemoveAttachment: () -> Unit = {},
     onModeChange: (AiMode) -> Unit = {},
     onStopGeneration: () -> Unit = {},
     onRegenerate: () -> Unit = {},
@@ -114,6 +126,7 @@ fun ChatScreen(
     val uriHandler = LocalUriHandler.current
     val listState = rememberLazyListState()
     val clipboard = LocalClipboardManager.current
+    var showAttachMenu by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.messages.size, state.isThinking) {
         if (state.messages.isNotEmpty()) {
@@ -303,6 +316,64 @@ fun ChatScreen(
             }
         }
 
+        // Pending Attachment Preview Chip (Photo or Document)
+        AnimatedVisibility(visible = state.pendingAttachment != null) {
+            state.pendingAttachment?.let { att ->
+                val sizeLabel = when {
+                    att.sizeBytes >= 1024 * 1024 -> String.format(Locale.getDefault(), "%.1f MB", att.sizeBytes / (1024f * 1024f))
+                    att.sizeBytes >= 1024 -> "${att.sizeBytes / 1024} KB"
+                    else -> "${att.sizeBytes} B"
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(NovaSurface)
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(NovaSurfaceHigh)
+                            .border(1.dp, NovaCyan.copy(alpha = 0.5f), RoundedCornerShape(14.dp))
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Icon(
+                            imageVector = if (att.isImage) Icons.Rounded.Image else Icons.Rounded.Description,
+                            contentDescription = null,
+                            tint = if (att.isImage) NovaViolet else NovaCyan,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Column(modifier = Modifier.widthIn(max = 220.dp)) {
+                            Text(
+                                text = att.name,
+                                color = NovaTextPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1
+                            )
+                            Text(
+                                text = "${if (att.isImage) "Photo" else "Document"} • $sizeLabel",
+                                color = NovaTextSecondary,
+                                fontSize = 10.sp
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = "Remove attachment",
+                            tint = NovaRose,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clickable { onRemoveAttachment() }
+                        )
+                    }
+                }
+            }
+        }
+
         // Input Composer
         Row(
             modifier = Modifier
@@ -345,20 +416,57 @@ fun ChatScreen(
 
             Spacer(Modifier.width(6.dp))
 
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(NovaSurfaceHigh)
-                    .border(1.dp, NovaBorder, CircleShape)
-                    .clickable { onCameraClick() },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.CameraAlt,
-                    contentDescription = "Photo Doubt Solver",
-                    tint = NovaViolet
-                )
+            Box {
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(NovaSurfaceHigh)
+                        .border(
+                            1.dp,
+                            if (state.pendingAttachment != null) NovaCyan else NovaBorder,
+                            CircleShape
+                        )
+                        .clickable { showAttachMenu = true },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.AttachFile,
+                        contentDescription = "Attach file or photo",
+                        tint = NovaViolet
+                    )
+                }
+
+                DropdownMenu(
+                    expanded = showAttachMenu,
+                    onDismissRequest = { showAttachMenu = false },
+                    modifier = Modifier.background(NovaSurfaceHigh)
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Camera se photo lo", color = NovaTextPrimary) },
+                        leadingIcon = { Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = NovaViolet) },
+                        onClick = {
+                            showAttachMenu = false
+                            onCameraClick()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Gallery se photo chuno", color = NovaTextPrimary) },
+                        leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null, tint = NovaCyan) },
+                        onClick = {
+                            showAttachMenu = false
+                            onPickPhotoClick()
+                        }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("File / PDF / TXT attach karo", color = NovaTextPrimary) },
+                        leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null, tint = NovaEmerald) },
+                        onClick = {
+                            showAttachMenu = false
+                            onPickFileClick()
+                        }
+                    )
+                }
             }
 
             Spacer(Modifier.width(6.dp))
@@ -366,7 +474,14 @@ fun ChatScreen(
             OutlinedTextField(
                 value = state.inputText,
                 onValueChange = onInputChange,
-                placeholder = { Text("Kuch bhi puchho ya command do...", color = NovaTextSecondary, fontSize = 14.sp) },
+                placeholder = {
+                    Text(
+                        if (state.pendingAttachment != null) "Iske baare me puchho (ya direct send)..."
+                        else "Kuch bhi puchho ya command do...",
+                        color = NovaTextSecondary,
+                        fontSize = 14.sp
+                    )
+                },
                 modifier = Modifier.weight(1f),
                 maxLines = 4,
                 shape = RoundedCornerShape(24.dp),
@@ -390,7 +505,7 @@ fun ChatScreen(
                         if (state.isThinking) Brush.linearGradient(listOf(NovaRose, NovaRose))
                         else Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary))
                     )
-                    .clickable(enabled = state.isThinking || state.inputText.isNotBlank()) {
+                    .clickable(enabled = state.isThinking || state.inputText.isNotBlank() || state.pendingAttachment != null) {
                         if (state.isThinking) onStopGeneration() else onSend(state.inputText)
                     },
                 contentAlignment = Alignment.Center
