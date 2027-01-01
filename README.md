@@ -25,7 +25,7 @@ A native **Kotlin + Jetpack Compose + Material 3** personal AI assistant app for
 ## How to Build the APK (2 Ways)
 
 ### Option 1: GitHub Actions (No Android Studio Needed)
-1. Upload the `nova_ai_android` folder to a new GitHub repository.
+1. Open this repository in GitHub (or clone `my-laddoo-app`).
 2. Open the **Actions** tab → click **Build My Laddoo APK** → **Run workflow** (or push to `main`).
 3. When it finishes, download **`My-Laddoo-debug-apk`** and install `app-debug.apk` on your Android phone.
 
@@ -41,4 +41,4 @@ A native **Kotlin + Jetpack Compose + Material 3** personal AI assistant app for
 3. Paste your API key → tap **Save Settings** → tap **Test Key**.
 4. Add your name & personal facts in **Personal Memory** so My Laddoo knows you!
 
-> **Note:** Your API key is stored locally on your device inside private app storage (`SharedPreferences`) and is never hardcoded in the source code.
+> **Security:** API keys are encrypted at rest with Google Tink AES-256-GCM using an Android Keystore-backed key. If encryption cannot initialize, the app refuses to save the key in plaintext. A key entered directly into a mobile app can still be extracted from a compromised device; use a backend proxy with server-held provider keys before public distribution.
