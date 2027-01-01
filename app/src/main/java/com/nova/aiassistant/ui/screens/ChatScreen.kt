@@ -55,10 +55,10 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -139,14 +139,14 @@ fun ChatScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(NovaBg)
+            .background(MaterialTheme.colorScheme.background)
     ) {
         // Header
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(NovaSurface)
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .background(MaterialTheme.colorScheme.surface)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -159,10 +159,10 @@ fun ChatScreen(
                 Column {
                     Text(
                         text = "My Laddoo",
-                        color = NovaTextPrimary,
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.sp
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.3.sp
                     )
                     val dotColor = when (state.status) {
                         AssistantStatus.READY, AssistantStatus.READY_ONLINE -> NovaEmerald
@@ -219,29 +219,57 @@ fun ChatScreen(
             }
         }
 
-        // Subtle tip removed so chat looks clean; users can still add an AI key in Settings anytime.
-
-        // AI Mode Selector Strip (Smart | Thinking | Web Search | Deep Research)
-        Row(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.surface)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                .height(1.dp)
+                .background(MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+        )
+
+        // AI Mode Selector Strip (Smart | Thinking | Web | Research)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(horizontal = 14.dp, vertical = 8.dp)
         ) {
-            AiMode.entries.forEach { mode ->
-                val active = state.aiMode == mode
-                Text(
-                    text = mode.label,
-                    color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable { onModeChange(mode) }
-                        .padding(horizontal = 10.dp, vertical = 6.dp)
-                )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                AiMode.entries.forEach { mode ->
+                    val active = state.aiMode == mode
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(
+                                if (active) MaterialTheme.colorScheme.primary
+                                else Color.Transparent
+                            )
+                            .clickable { onModeChange(mode) }
+                            .padding(vertical = 7.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = when (mode) {
+                                AiMode.DEEP_RESEARCH -> "Research"
+                                AiMode.WEB_SEARCH -> "Web"
+                                else -> mode.label
+                            },
+                            color = if (active) MaterialTheme.colorScheme.onPrimary
+                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 12.sp,
+                            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1
+                        )
+                    }
+                }
             }
         }
 
@@ -376,14 +404,12 @@ fun ChatScreen(
             }
         }
 
-        // Input Composer
-        Row(
+        // Input Composer (Floating Pill Bar)
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(NovaSurface)
-                .border(1.dp, NovaBorder.copy(alpha = 0.5f))
-                .padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.Bottom
+                .background(MaterialTheme.colorScheme.background)
+                .padding(horizontal = 12.dp, vertical = 10.dp)
         ) {
             val pulseScale by rememberInfiniteTransition(label = "mic").animateFloat(
                 initialValue = 1f,
@@ -392,131 +418,132 @@ fun ChatScreen(
                 label = "micScale"
             )
 
-            Box(
+            Row(
                 modifier = Modifier
-                    .scale(pulseScale)
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (state.isListening) Brush.linearGradient(listOf(NovaCyan, NovaViolet))
-                        else Brush.linearGradient(listOf(NovaSurfaceHigh, NovaSurfaceHigh))
-                    )
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(28.dp))
+                    .background(MaterialTheme.colorScheme.surfaceVariant)
                     .border(
                         1.dp,
-                        if (state.isListening) NovaCyan else NovaBorder,
-                        CircleShape
+                        if (state.isListening) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
+                        RoundedCornerShape(28.dp)
                     )
-                    .clickable { onMicClick() },
-                contentAlignment = Alignment.Center
+                    .padding(horizontal = 6.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Mic,
-                    contentDescription = "Voice Input",
-                    tint = if (state.isListening) Color.Black else NovaCyan
+                Box {
+                    IconButton(
+                        onClick = { showAttachMenu = true },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.AttachFile,
+                            contentDescription = "Attach file or photo",
+                            tint = if (state.pendingAttachment != null) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    DropdownMenu(
+                        expanded = showAttachMenu,
+                        onDismissRequest = { showAttachMenu = false },
+                        modifier = Modifier.background(NovaSurfaceHigh)
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("Take a photo", color = NovaTextPrimary) },
+                            leadingIcon = { Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = NovaViolet) },
+                            onClick = {
+                                showAttachMenu = false
+                                onCameraClick()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Choose from gallery", color = NovaTextPrimary) },
+                            leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null, tint = NovaCyan) },
+                            onClick = {
+                                showAttachMenu = false
+                                onPickPhotoClick()
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Attach file (PDF, TXT, CSV, JSON)", color = NovaTextPrimary) },
+                            leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null, tint = NovaEmerald) },
+                            onClick = {
+                                showAttachMenu = false
+                                onPickFileClick()
+                            }
+                        )
+                    }
+                }
+
+                TextField(
+                    value = state.inputText,
+                    onValueChange = onInputChange,
+                    placeholder = {
+                        Text(
+                            text = if (state.pendingAttachment != null) "Ask about file..." else "Ask anything...",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 14.sp,
+                            maxLines = 1
+                        )
+                    },
+                    modifier = Modifier.weight(1f),
+                    maxLines = 4,
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.Transparent,
+                        unfocusedContainerColor = Color.Transparent,
+                        disabledContainerColor = Color.Transparent,
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        disabledIndicatorColor = Color.Transparent,
+                        focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                        cursorColor = MaterialTheme.colorScheme.primary
+                    )
                 )
-            }
 
-            Spacer(Modifier.width(6.dp))
+                IconButton(
+                    onClick = onMicClick,
+                    modifier = Modifier
+                        .scale(pulseScale)
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (state.isListening) MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                            else Color.Transparent
+                        )
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Mic,
+                        contentDescription = "Voice Input",
+                        tint = if (state.isListening) MaterialTheme.colorScheme.primary
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
 
-            Box {
+                Spacer(Modifier.width(4.dp))
+
                 Box(
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
-                        .background(NovaSurfaceHigh)
-                        .border(
-                            1.dp,
-                            if (state.pendingAttachment != null) NovaCyan else NovaBorder,
-                            CircleShape
+                        .background(
+                            if (state.isThinking) Brush.linearGradient(listOf(NovaRose, NovaRose))
+                            else Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary))
                         )
-                        .clickable { showAttachMenu = true },
+                        .clickable(enabled = state.isThinking || state.inputText.isNotBlank() || state.pendingAttachment != null) {
+                            if (state.isThinking) onStopGeneration() else onSend(state.inputText)
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.AttachFile,
-                        contentDescription = "Attach file or photo",
-                        tint = NovaViolet
+                        imageVector = if (state.isThinking) Icons.Rounded.Stop else Icons.Rounded.Send,
+                        contentDescription = if (state.isThinking) "Stop" else "Send",
+                        tint = if (state.isThinking) Color.White else MaterialTheme.colorScheme.onPrimary,
+                        modifier = Modifier.size(18.dp)
                     )
                 }
-
-                DropdownMenu(
-                    expanded = showAttachMenu,
-                    onDismissRequest = { showAttachMenu = false },
-                    modifier = Modifier.background(NovaSurfaceHigh)
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Take a photo", color = NovaTextPrimary) },
-                        leadingIcon = { Icon(Icons.Rounded.CameraAlt, contentDescription = null, tint = NovaViolet) },
-                        onClick = {
-                            showAttachMenu = false
-                            onCameraClick()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Choose from gallery", color = NovaTextPrimary) },
-                        leadingIcon = { Icon(Icons.Rounded.Image, contentDescription = null, tint = NovaCyan) },
-                        onClick = {
-                            showAttachMenu = false
-                            onPickPhotoClick()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Attach file (PDF, TXT, CSV, JSON)", color = NovaTextPrimary) },
-                        leadingIcon = { Icon(Icons.Rounded.Description, contentDescription = null, tint = NovaEmerald) },
-                        onClick = {
-                            showAttachMenu = false
-                            onPickFileClick()
-                        }
-                    )
-                }
-            }
-
-            Spacer(Modifier.width(6.dp))
-
-            OutlinedTextField(
-                value = state.inputText,
-                onValueChange = onInputChange,
-                placeholder = {
-                    Text(
-                        if (state.pendingAttachment != null) "Ask about this attachment (or send directly)..."
-                        else "Ask anything or give a command...",
-                        color = NovaTextSecondary,
-                        fontSize = 14.sp
-                    )
-                },
-                modifier = Modifier.weight(1f),
-                maxLines = 4,
-                shape = RoundedCornerShape(24.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = NovaSurfaceHigh,
-                    unfocusedContainerColor = NovaSurfaceHigh,
-                    focusedBorderColor = NovaCyan,
-                    unfocusedBorderColor = NovaBorder,
-                    focusedTextColor = NovaTextPrimary,
-                    unfocusedTextColor = NovaTextPrimary
-                )
-            )
-
-            Spacer(Modifier.width(8.dp))
-
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(
-                        if (state.isThinking) Brush.linearGradient(listOf(NovaRose, NovaRose))
-                        else Brush.linearGradient(listOf(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.secondary))
-                    )
-                    .clickable(enabled = state.isThinking || state.inputText.isNotBlank() || state.pendingAttachment != null) {
-                        if (state.isThinking) onStopGeneration() else onSend(state.inputText)
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = if (state.isThinking) Icons.Rounded.Stop else Icons.Rounded.Send,
-                    contentDescription = if (state.isThinking) "Stop" else "Send",
-                    tint = Color(0xFF041118)
-                )
             }
         }
     }
