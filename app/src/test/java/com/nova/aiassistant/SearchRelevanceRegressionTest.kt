@@ -38,6 +38,7 @@ class SearchRelevanceRegressionTest {
     @Test
     fun freeFirstProviderEnforcement_isAccurate() {
         assertTrue(AiProvider.GEMINI.isFreeTier)
+        assertEquals("gemini-3.5-flash-lite", AiProvider.GEMINI.defaultModel)
         assertTrue(AiProvider.GROQ.isFreeTier)
         assertTrue(AiProvider.OPENROUTER.isFreeTier)
         assertFalse(AiProvider.OPENAI.isFreeTier)
