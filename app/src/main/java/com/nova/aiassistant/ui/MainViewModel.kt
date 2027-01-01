@@ -48,42 +48,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(NovaUiState())
     val uiState: StateFlow<NovaUiState> = _uiState.asStateFlow()
 
-    private var lastPartialExecutedAt: Long = 0L
-    private var lastPartialCommandText: String = ""
-
     private val voiceManager: VoiceManager = VoiceManager(
         context = application,
         onSpeechResult = { text ->
-            val now = System.currentTimeMillis()
-            val normalized = text.trim().lowercase(java.util.Locale.getDefault())
-            // Skip duplicate execution if this exact command already fired on partial result!
-            if (normalized == lastPartialCommandText && (now - lastPartialExecutedAt) < 4000L) {
-                _uiState.update { it.copy(partialVoiceText = "", inputText = "") }
-                return@VoiceManager
-            }
             _uiState.update { it.copy(partialVoiceText = "", inputText = text) }
             sendMessage(text, fromVoice = true)
         },
         onSpeechPartial = { partial ->
+            // Show live caption only — wait for final speech so full sentence is understood accurately
             _uiState.update { it.copy(partialVoiceText = partial) }
-            // Ultra-fast instant execution for unambiguous phone commands while speaking!
-            val lower = partial.trim().lowercase(java.util.Locale.getDefault())
-            val isInstantCommand = (
-                (lower.contains("torch") && (lower.contains("on") || lower.contains("off") || lower.contains("band") || lower.contains("chalu"))) ||
-                    (lower.contains("volume") && (lower.contains("mute") || lower.contains("full") || lower.contains("max") || lower.contains("up") || lower.contains("down"))) ||
-                    lower == "open youtube" || lower == "youtube kholo" ||
-                    lower == "open whatsapp" || lower == "whatsapp kholo" ||
-                    lower == "open camera" || lower == "camera kholo" ||
-                    lower == "open settings" || lower == "settings kholo"
-                )
-            val now = System.currentTimeMillis()
-            if (isInstantCommand && lower != lastPartialCommandText && (now - lastPartialExecutedAt) > 1500L) {
-                lastPartialExecutedAt = now
-                lastPartialCommandText = lower
-                voiceManager.stopListening()
-                _uiState.update { it.copy(partialVoiceText = "", inputText = "") }
-                sendMessage(partial, fromVoice = true)
-            }
         },
         onListeningChanged = { listening ->
             _uiState.update {
@@ -197,16 +170,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 if (webAnswer != null) {
                     appendAssistantMessage(
                         text = "${webAnswer.title}:\n\n${webAnswer.summary}",
-                        badge = ActionResultBadge("Online • ${webAnswer.source}", "Live Web Answer", true),
+                        badge = ActionResultBadge("Online • ${webAnswer.source}", "Live Answer", true),
                         speakIfEnabled = fromVoice
                     )
                 } else {
-                    val searchBadge = actionExecutor.execute(
-                        JSONObject().put("type", "search").put("query", text)
-                    )
+                    // NEVER auto-open Google without being asked! Reply politely right inside chat.
                     appendAssistantMessage(
-                        text = "Maine Google pe \"$text\" search kar diya hai!",
-                        badge = searchBadge,
+                        text = "Maine samjha: \"$text\" — lekin iska exact jawab abhi mujhe nahi mila.\n\n" +
+                            "• Agar Google pe kholna ho toh bolo: **\"Google pe $text search karo\"**\n" +
+                            "• Ya **Settings** mein apni free **Gemini / Groq API key** daal do, phir main har baat bilkul insaan ki tarah samajh kar jawab dunga!",
+                        badge = ActionResultBadge("Chat Reply", "No auto-redirect", true),
                         speakIfEnabled = fromVoice
                     )
                 }
@@ -376,6 +349,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 val d = java.text.SimpleDateFormat("EEEE, d MMMM yyyy", java.util.Locale.getDefault()).format(java.util.Date())
                 "Aaj **$d** hai."
             }
+            lower.contains("thanks") || lower.contains("thank you") || lower.contains("shukriya") ->
+                "Koi baat nahi$namePart! Hamesha tumhari help ke liye ready hoon."
+            lower.contains("bye") || lower.contains("good night") || lower.contains("so raha") || lower.contains("so rahi") ->
+                "Bye$namePart! Achhi neend lo, kal milte hain fresh energy ke saath."
+            lower.contains("good morning") || lower.contains("suprabhat") ->
+                "Good morning$namePart! Aaj ka din shandar ho — pehle paani piyo aur apna target set karo!"
+            lower.contains("motivat") || lower.contains("haar") || lower.contains("tired") || lower.contains("thak") ->
+                "Thoda rest le lo$namePart, phir wapas shuru karo. Chhoti-chhoti daily mehnat hi bade sapne poora karti hai — main tumhare saath hoon!"
+            lower.contains("ssc") || lower.contains("upsc") || lower.contains("study plan") || lower.contains("padhai") ->
+                "Aaj ke liye smart plan: 1) Maths practice 45 min, 2) English vocab & reading 30 min, 3) Reasoning 25 min, 4) GS revision & newspaper 30 min. Exams tab mein Pomodoro timer & Quiz bhi ready hai!"
             lower.matches(Regex("""^\s*-?\d+(\.\d+)?\s*[+\-*/x]\s*-?\d+(\.\d+)?\s*$""")) -> {
                 val m = Regex("""^\s*(-?\d+(?:\.\d+)?)\s*([+\-*/x])\s*(-?\d+(?:\.\d+)?)\s*$""").find(lower)
                 if (m != null) {
