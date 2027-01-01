@@ -386,7 +386,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     requestId = requestId,
                     text = displayText,
                     badge = badge,
-                    speakIfEnabled = settings.autoSpeak || fromVoice,
+                    speakIfEnabled = settings.autoSpeak && fromVoice,
                     sourceName = webContext?.source,
                     sourceUrl = webContext?.url,
                     aiMode = mode.label
@@ -734,7 +734,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     requestId = requestId,
                     text = answer,
                     badge = ActionResultBadge("Photo Analyzed", attachment.name, true),
-                    speakIfEnabled = settings.autoSpeak || fromVoice,
+                    speakIfEnabled = settings.autoSpeak && fromVoice,
                     aiMode = "Vision"
                 )
             }.onFailure { err ->
@@ -778,7 +778,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     requestId = requestId,
                     text = answer,
                     badge = ActionResultBadge("Photo Solved", "Gemini Vision", true),
-                    speakIfEnabled = settings.autoSpeak,
+                    speakIfEnabled = false,
                     aiMode = "Vision"
                 )
             }.onFailure { err ->
