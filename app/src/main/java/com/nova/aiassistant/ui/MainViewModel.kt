@@ -103,7 +103,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         listening -> AssistantStatus.LISTENING
         thinking -> AssistantStatus.THINKING
         speaking -> AssistantStatus.SPEAKING
-        apiKey.isBlank() -> AssistantStatus.OFFLINE
+        apiKey.isBlank() -> AssistantStatus.READY_ONLINE
         else -> AssistantStatus.READY
     }
 
@@ -148,32 +148,39 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
 
-        // If user has no API key yet: run direct phone commands OR free live web search (DuckDuckGo + Wikipedia)!
+        // If user has no API key yet: run direct phone commands, smart built-in replies, OR free live web search!
         val settings = _uiState.value.settings
         if (settings.apiKey.isBlank()) {
             val offlineResult = actionExecutor.tryOfflineCommand(text)
             if (offlineResult != null) {
                 refreshLocalLists()
                 appendAssistantMessage(offlineResult.first, offlineResult.second, fromVoice)
-            } else {
-                viewModelScope.launch {
-                    val webAnswer = webSearchHelper.lookup(text)
-                    if (webAnswer != null) {
-                        appendAssistantMessage(
-                            text = "${webAnswer.title}:\n\n${webAnswer.summary}",
-                            badge = ActionResultBadge("Online • ${webAnswer.source}", "No API key needed", true),
-                            speakIfEnabled = fromVoice
-                        )
-                    } else {
-                        val searchBadge = actionExecutor.execute(
-                            JSONObject().put("type", "search").put("query", text)
-                        )
-                        appendAssistantMessage(
-                            text = "Maine Google pe \"$text\" search kar diya hai! Aur smart AI replies ke liye Settings mein free Gemini/Groq API key bhi daal sakte ho.",
-                            badge = searchBadge,
-                            speakIfEnabled = fromVoice
-                        )
-                    }
+                return
+            }
+
+            val instantReply = tryInstantSmartReply(text, settings.userName)
+            if (instantReply != null) {
+                appendAssistantMessage(instantReply, ActionResultBadge("My Laddoo", "Instant Reply", true), fromVoice)
+                return
+            }
+
+            viewModelScope.launch {
+                val webAnswer = webSearchHelper.lookup(text)
+                if (webAnswer != null) {
+                    appendAssistantMessage(
+                        text = "${webAnswer.title}:\n\n${webAnswer.summary}",
+                        badge = ActionResultBadge("Online • ${webAnswer.source}", "Live Web Answer", true),
+                        speakIfEnabled = fromVoice
+                    )
+                } else {
+                    val searchBadge = actionExecutor.execute(
+                        JSONObject().put("type", "search").put("query", text)
+                    )
+                    appendAssistantMessage(
+                        text = "Maine Google pe \"$text\" search kar diya hai!",
+                        badge = searchBadge,
+                        speakIfEnabled = fromVoice
+                    )
                 }
             }
             return
@@ -320,6 +327,45 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 )
             }
+        }
+    }
+
+    private fun tryInstantSmartReply(raw: String, userName: String): String? {
+        val lower = raw.trim().lowercase(java.util.Locale.getDefault())
+        val namePart = if (userName.isNotBlank()) " $userName" else ""
+        return when {
+            lower in listOf("hi", "hello", "hey", "namaste", "hlo", "hii", "helo") ->
+                "Namaste$namePart! Main My Laddoo hoon. Batao kya help chahiye?"
+            lower.contains("kaise ho") || lower.contains("kaisa hai") || lower.contains("how are you") ->
+                "Main bilkul mast hoon$namePart! Tum sunao, aaj kya kaam karna hai?"
+            lower.contains("tumhara naam") || lower.contains("who are you") || lower.contains("kaun ho") ->
+                "Main My Laddoo hoon — tumhara personal AI assistant!"
+            lower.contains("time kya") || lower == "time" || lower.contains("kitne baje") -> {
+                val t = java.text.SimpleDateFormat("hh:mm a", java.util.Locale.getDefault()).format(java.util.Date())
+                "Abhi time hua hai **$t**."
+            }
+            lower.contains("date kya") || lower.contains("aaj ki date") || lower.contains("kaun sa din") || lower == "date" -> {
+                val d = java.text.SimpleDateFormat("EEEE, d MMMM yyyy", java.util.Locale.getDefault()).format(java.util.Date())
+                "Aaj **$d** hai."
+            }
+            lower.matches(Regex("""^\s*-?\d+(\.\d+)?\s*[+\-*/x]\s*-?\d+(\.\d+)?\s*$""")) -> {
+                val m = Regex("""^\s*(-?\d+(?:\.\d+)?)\s*([+\-*/x])\s*(-?\d+(?:\.\d+)?)\s*$""").find(lower)
+                if (m != null) {
+                    val a = m.groupValues[1].toDoubleOrNull() ?: return null
+                    val op = m.groupValues[2]
+                    val b = m.groupValues[3].toDoubleOrNull() ?: return null
+                    val res = when (op) {
+                        "+" -> a + b
+                        "-" -> a - b
+                        "*", "x" -> a * b
+                        "/" -> if (b != 0.0) a / b else return "Zero se divide nahi kar sakte!"
+                        else -> return null
+                    }
+                    val formatted = if (res % 1.0 == 0.0) res.toLong().toString() else String.format(java.util.Locale.getDefault(), "%.2f", res)
+                    "Jawab hai: **$formatted**"
+                } else null
+            }
+            else -> null
         }
     }
 
