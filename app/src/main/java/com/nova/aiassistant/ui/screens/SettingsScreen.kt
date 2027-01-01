@@ -309,7 +309,7 @@ fun SettingsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text("Auto-Speak Replies", color = NovaTextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                        Text("AI ke jawab automatically bol kar sunao", color = NovaTextSecondary, fontSize = 11.sp)
+                        Text("Sirf voice se puchhne par bol kar jawab do (typing par silent)", color = NovaTextSecondary, fontSize = 11.sp)
                     }
                     Switch(
                         checked = autoSpeak,
