@@ -265,6 +265,305 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
                 if (webAnswer != null) {
                     val replyText = if (mode == AiMode.DEEP_RESEARCH) {
+                        "## Research Summary: ${webAnswer.title}\\n\\n${webAnswer.summary}\\n\\n**Source:** ${webAnswer.source}\\n**Retrieved:** ${webAnswer.retrievedAt}\\n\\n*Note: Single-source summary shown (no AI API key configured). Add a Gemini/Groq/OpenRouter key in Settings for AI analysis.*"
+                    } else {
+                        "${webAnswer.title}\\n\\n${webAnswer.summary}"
+                    }
+                    appendAssistantMessage(
+                        requestId = requestId,
+                        text = replyText,
+                        badge = ActionResultBadge(webAnswer.source, "Retrieved ${webAnswer.retrievedAt}", true),
+                        speakIfEnabled = fromVoice,
+                        sourceName = webAnswer.source,
+                        sourceUrl = webAnswer.url,
+                        aiMode = mode.label
+                    )
+                } else {
+                    val searchFailed = forceWeb && webSearchHelper.isSearchWorthy(text)
+                    appendAssistantMessage(
+                        requestId = requestId,
+                        text = if (searchFailed) {
+                            "Is query ke liye verified quick-search result nahi mila. Query ko chhota ya zyada specific karke dobara try karo. Main bina source ke ise researched answer nahi bataunga."
+                        } else {
+                            "Maine tumhara message samjha: \\"$text\\".\\n\\nFull AI conversation ke liye Settings > Provider mein apni free-tier provider API key add karo.\\n\\nAbhi bina key ke offline commands, notes, basic study guidance aur supported local tools use kar sakte ho."
+                        },
+                        badge = if (searchFailed) {
+                            ActionResultBadge("No Search Result", "No relevant source was retrieved", false)
+                        } else {
+                            ActionResultBadge("No API Key", "Settings → Provider", false)
+                        },
+                        speakIfEnabled = fromVoice,
+                        aiMode = mode.label
+                    )
+                }
+            }
+            return
+        }
+
+        // 3. Full Cloud LLM Mode (DeepSeek / Qwen / Gemini / Groq / OpenAI) with real AI Mode behavior!dx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.nova.aiassistant.NovaApp
+import com.nova.aiassistant.actions.ActionExecutor
+import com.nova.aiassistant.actions.ActionIntentPolicy
+import com.nova.aiassistant.ai.AiClient
+import com.nova.aiassistant.ai.OfflineStudyCoach
+import com.nova.aiassistant.ai.OfflineMathSolver
+import com.nova.aiassistant.ai.WebAnswer
+import com.nova.aiassistant.ai.WebSearchHelper
+import com.nova.aiassistant.data.ActionResultBadge
+import com.nova.aiassistant.data.AiMode
+import com.nova.aiassistant.data.AppSettings
+import com.nova.aiassistant.data.AssistantStatus
+import com.nova.aiassistant.data.ChatMessage
+import com.nova.aiassistant.data.MemoryFact
+import com.nova.aiassistant.data.MessageRole
+import com.nova.aiassistant.data.NovaNote
+import com.nova.aiassistant.voice.VoiceManager
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+import java.util.concurrent.atomic.AtomicLong
+
+data class NovaUiState(
+    val messages: List<ChatMessage> = emptyList(),
+    val notes: List<NovaNote> = emptyList(),
+    val memories: List<MemoryFact> = emptyList(),
+    val settings: AppSettings = AppSettings(),
+    val aiMode: AiMode = AiMode.SMART,
+    val status: AssistantStatus = AssistantStatus.READY,
+    val inputText: String = "",
+    val partialVoiceText: String = "",
+    val isListening: Boolean = false,
+    val isThinking: Boolean = false,
+    val isSpeaking: Boolean = false,
+    val toastMessage: String? = null,
+    val testStatus: String? = null
+)
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+    private val app = application as NovaApp
+    private val prefs = app.preferences
+    private val db = app.database
+    private val aiClient = AiClient()
+    private val webSearchHelper = WebSearchHelper()
+    private val actionExecutor = ActionExecutor(application, db)
+
+    private val _uiState = MutableStateFlow(NovaUiState())
+    val uiState: StateFlow<NovaUiState> = _uiState.asStateFlow()
+
+    // Request-ID & Job cancellation guarantee: stale/cancelled responses can NEVER overwrite newer responses!
+    private val requestCounter = AtomicLong(0L)
+    private var activeGenerationJob: Job? = null
+
+    private val voiceManager: VoiceManager = VoiceManager(
+        context = application,
+        onSpeechResult = { text ->
+            _uiState.update { it.copy(partialVoiceText = "", inputText = text) }
+            sendMessage(text, fromVoice = true)
+        },
+        onSpeechPartial = { partial ->
+            _uiState.update { it.copy(partialVoiceText = partial) }
+        },
+        onListeningChanged = { listening ->
+            _uiState.update {
+                it.copy(
+                    isListening = listening,
+                    partialVoiceText = if (listening) it.partialVoiceText else "",
+                    status = computeStatus(listening, it.isThinking, it.isSpeaking, it.settings.apiKey)
+                )
+            }
+        },
+        onSpeakingChanged = { speaking ->
+            _uiState.update {
+                it.copy(
+                    isSpeaking = speaking,
+                    status = computeStatus(it.isListening, it.isThinking, speaking, it.settings.apiKey)
+                )
+            }
+        },
+        onError = { err ->
+            _uiState.update { it.copy(toastMessage = err) }
+        }
+    )
+
+    init {
+        val loadedSettings = prefs.loadSettings()
+        voiceManager.setLocale(loadedSettings.voiceLocale)
+        val messages = db.getAllMessages()
+        val notes = db.getAllNotes()
+        val memories = db.getAllMemories()
+        _uiState.value = NovaUiState(
+            messages = messages,
+            notes = notes,
+            memories = memories,
+            settings = loadedSettings,
+            status = computeStatus(false, false, false, loadedSettings.apiKey)
+        )
+    }
+
+    private fun computeStatus(
+        listening: Boolean,
+        thinking: Boolean,
+        speaking: Boolean,
+        apiKey: String
+    ): AssistantStatus = when {
+        listening -> AssistantStatus.LISTENING
+        thinking -> AssistantStatus.THINKING
+        speaking -> AssistantStatus.SPEAKING
+        apiKey.isBlank() -> AssistantStatus.READY_ONLINE
+        else -> AssistantStatus.READY
+    }
+
+    fun setAiMode(mode: AiMode) {
+        _uiState.update { it.copy(aiMode = mode, toastMessage = "Mode: ${mode.label}") }
+    }
+
+    fun updateInput(text: String) {
+        _uiState.update { it.copy(inputText = text) }
+    }
+
+    fun clearToast() {
+        _uiState.update { it.copy(toastMessage = null) }
+    }
+
+    fun toggleVoiceInput() {
+        if (_uiState.value.isListening) {
+            voiceManager.stopListening()
+        } else {
+            voiceManager.startListening(_uiState.value.settings.voiceLocale)
+        }
+    }
+
+    fun speakMessage(text: String) {
+        voiceManager.speak(text)
+    }
+
+    fun stopSpeaking() {
+        voiceManager.stopSpeaking()
+    }
+
+    fun stopGeneration() {
+        requestCounter.incrementAndGet() // invalidate any in-flight response
+        activeGenerationJob?.cancel()
+        activeGenerationJob = null
+        voiceManager.stopSpeaking()
+        _uiState.update {
+            it.copy(
+                isThinking = false,
+                status = computeStatus(it.isListening, false, it.isSpeaking, it.settings.apiKey),
+                toastMessage = "Generation stopped"
+            )
+        }
+    }
+
+    fun deleteMessage(id: Long) {
+        db.deleteMessage(id)
+        _uiState.update { it.copy(messages = it.messages.filterNot { m -> m.id == id }) }
+    }
+
+    fun regenerateLastResponse() {
+        val lastUser = _uiState.value.messages.lastOrNull { it.role == MessageRole.USER } ?: return
+        stopGeneration()
+        val lastMsg = _uiState.value.messages.lastOrNull()
+        if (lastMsg != null && lastMsg.role == MessageRole.ASSISTANT) {
+            deleteMessage(lastMsg.id)
+        }
+        sendMessage(lastUser.text, fromVoice = false, skipSavingUser = true)
+    }
+
+    fun sendMessage(
+        rawText: String = _uiState.value.inputText,
+        fromVoice: Boolean = false,
+        skipSavingUser: Boolean = false
+    ) {
+        val text = rawText.trim()
+        if (text.isEmpty()) return
+
+        // Cancel any previous in-flight request cleanly and assign a new monotonic requestId
+        activeGenerationJob?.cancel()
+        val requestId = requestCounter.incrementAndGet()
+
+        val historySnapshot = _uiState.value.messages
+        val mode = _uiState.value.aiMode
+        val settings = _uiState.value.settings
+        val memories = _uiState.value.memories
+
+        if (!skipSavingUser) {
+            val userMsg = ChatMessage(role = MessageRole.USER, text = text, aiMode = mode.label)
+            val userId = db.insertMessage(userMsg)
+            val savedUserMsg = userMsg.copy(id = userId)
+            _uiState.update {
+                it.copy(
+                    messages = it.messages + savedUserMsg,
+                    inputText = "",
+                    isThinking = true,
+                    status = AssistantStatus.THINKING
+                )
+            }
+        } else {
+            _uiState.update { it.copy(isThinking = true, status = AssistantStatus.THINKING) }
+        }
+
+        // 1. Check direct phone device commands first
+        // Offline command parsing executes a device action immediately. Always
+        // return after it succeeds so the same command is never also sent to the LLM
+        // and executed a second time from a generated action tag.
+        val deviceAction = actionExecutor.tryOfflineCommand(text)
+        if (deviceAction != null) {
+            refreshLocalLists()
+            appendAssistantMessage(
+                requestId = requestId,
+                text = deviceAction.first,
+                badge = deviceAction.second,
+                speakIfEnabled = fromVoice,
+                aiMode = mode.label
+            )
+            return
+        }
+
+        // Greetings and simple utilities stay conversational even in search modes.
+        if (settings.apiKey.isNotBlank() && !webSearchHelper.isSearchWorthy(text)) {
+            val localSmart = tryLocalConversationalOrUtility(text, settings.userName)
+            if (localSmart != null) {
+                appendAssistantMessage(
+                    requestId = requestId,
+                    text = localSmart,
+                    badge = ActionResultBadge("My Laddoo", mode.label, true),
+                    speakIfEnabled = fromVoice,
+                    aiMode = mode.label
+                )
+                return
+            }
+        }
+
+        // 2. No API key configured: honest local handling (NO garbage Wikipedia search for greetings!)
+        if (settings.apiKey.isBlank()) {
+            val localSmart = tryLocalConversationalOrUtility(text, settings.userName)
+            if (localSmart != null) {
+                appendAssistantMessage(
+                    requestId = requestId,
+                    text = localSmart,
+                    badge = ActionResultBadge("My Laddoo", mode.label, true),
+                    speakIfEnabled = fromVoice,
+                    aiMode = mode.label
+                )
+                return
+            }
+
+            activeGenerationJob = viewModelScope.launch {
+                val forceWeb = mode == AiMode.WEB_SEARCH || mode == AiMode.DEEP_RESEARCH
+                val webAnswer: WebAnswer? = if (forceWeb || webSearchHelper.isSearchWorthy(text)) {
+                    webSearchHelper.lookup(text, forceSearch = forceWeb)
+                } else null
+
+                if (requestId != requestCounter.get()) return@launch // stale guard
+
+                if (webAnswer != null) {
+                    val replyText = if (mode == AiMode.DEEP_RESEARCH) {
                         "## Research Summary: ${webAnswer.title}\n\n${webAnswer.summary}\n\n**Source:** ${webAnswer.source}\n**Retrieved:** ${webAnswer.retrievedAt}\n\n*Note: Single-source summary shown (no AI API key configured). Add a Gemini/DeepSeek/Qwen key in Settings for multi-step AI analysis.*"
                     } else {
                     val searchFailed = forceWeb && webSearchHelper.isSearchWorthy(text)
