@@ -11,6 +11,15 @@
     <!-- Daily Newspaper & SSC Quiz Notifications (Android 13+) -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Hardware Step Counter (Android 10+) -->
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+
+    <!-- Camera for Doubt Solver -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+
     <!-- Alarm & Timer -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
 
@@ -68,6 +77,10 @@
 
         <receiver
             android:name=".notifications.DailyNewsReceiver"
+            android:exported="false" />
+
+        <receiver
+            android:name=".notifications.HealthReminderReceiver"
             android:exported="false" />
     </application>
 
