@@ -66,8 +66,6 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -479,24 +477,30 @@ private fun EmptyChatWelcome(
 /** Render common inline Markdown without adding a heavyweight parser dependency. */
 private fun renderBasicMarkdown(source: String): AnnotatedString {
     val pattern = Regex("""(\*\*[^*\n]+\*\*|\*[^*\n]+\*)""")
-    return buildAnnotatedString {
-        var cursor = 0
-        pattern.findAll(source).forEach { match ->
-            append(source.substring(cursor, match.range.first))
-            val token = match.value
-            if (token.startsWith("**")) {
-                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-                    append(token.substring(2, token.length - 2))
-                }
-            } else {
-                withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
-                    append(token.substring(1, token.length - 1))
-                }
-            }
-            cursor = match.range.last + 1
+    val builder = AnnotatedString.Builder()
+    var cursor = 0
+
+    pattern.findAll(source).forEach { match ->
+        builder.append(source.substring(cursor, match.range.first))
+        val token = match.value
+        val rendered = if (token.startsWith("**")) {
+            token.substring(2, token.length - 2)
+        } else {
+            token.substring(1, token.length - 1)
         }
-        append(source.substring(cursor))
+        val start = builder.length
+        builder.append(rendered)
+        val style = if (token.startsWith("**")) {
+            SpanStyle(fontWeight = FontWeight.Bold)
+        } else {
+            SpanStyle(fontStyle = FontStyle.Italic)
+        }
+        builder.addStyle(style, start, builder.length)
+        cursor = match.range.last + 1
     }
+
+    builder.append(source.substring(cursor))
+    return builder.toAnnotatedString()
 }
 
 private fun ChatBubble(
