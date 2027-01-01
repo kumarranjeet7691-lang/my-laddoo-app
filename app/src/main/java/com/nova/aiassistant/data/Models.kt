@@ -123,9 +123,10 @@ data class AppSettings(
     val model: String = AiProvider.GEMINI.defaultModel,
     val baseUrl: String = AiProvider.GEMINI.defaultBaseUrl,
     val voiceLocale: String = "en-IN",
+    val appLanguage: String = "en",
     val autoSpeak: Boolean = false,
     val userName: String = "",
-    val customInstructions: String = "Reply naturally in Hinglish unless I ask in pure Hindi or English. Be sharp, helpful, and concise."
+    val customInstructions: String = "Reply clearly and naturally in proper English. Be sharp, helpful, and concise."
 )
 
 enum class AssistantStatus(val label: String) {
