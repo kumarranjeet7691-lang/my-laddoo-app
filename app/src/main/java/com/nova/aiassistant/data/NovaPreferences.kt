@@ -33,7 +33,7 @@ class NovaPreferences(context: Context) {
             model = model,
             baseUrl = prefs.getString(KEY_BASE_URL, provider.defaultBaseUrl) ?: provider.defaultBaseUrl,
             voiceLocale = prefs.getString(KEY_VOICE_LOCALE, "en-IN") ?: "en-IN",
-            autoSpeak = prefs.getBoolean(KEY_AUTO_SPEAK, true),
+            autoSpeak = prefs.getBoolean(KEY_AUTO_SPEAK, false),
             userName = prefs.getString(KEY_USER_NAME, "") ?: "",
             customInstructions = prefs.getString(
                 KEY_CUSTOM_INSTRUCTIONS,
