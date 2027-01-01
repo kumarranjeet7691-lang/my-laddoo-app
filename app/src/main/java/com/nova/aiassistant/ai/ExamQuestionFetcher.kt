@@ -22,8 +22,9 @@ data class ExamQuizItem(
 )
 
 /**
- * Automatically fetches fresh GK, Science, History, and Geography MCQs online
- * and caches them locally with SSC/UPSC Previous Year Questions (PYQs).
+ * Provides a small built-in general-studies practice set and optionally fetches
+ * general-knowledge trivia from Open Trivia DB. These items are practice material,
+ * not verified official SSC/UPSC previous-year questions.
  */
 class ExamQuestionFetcher(context: Context) {
     private val prefs = context.getSharedPreferences("laddoo_exam_questions", Context.MODE_PRIVATE)
@@ -32,9 +33,9 @@ class ExamQuestionFetcher(context: Context) {
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
 
-    fun builtInPyqBank(): List<ExamQuizItem> = listOf(
+    fun builtInPracticeBank(): List<ExamQuizItem> = listOf(
         ExamQuizItem(
-            exam = "SSC CGL PYQ",
+            exam = "Polity Practice",
             question = "Bharat ke Samvidhan mein 'Fundamental Duties' kis Amendment se jodi gayi thi?",
             options = listOf("42nd Amendment", "44th Amendment", "52nd Amendment", "86th Amendment"),
             correctIndex = 0,
@@ -48,42 +49,42 @@ class ExamQuestionFetcher(context: Context) {
             explanation = "RBI 1 April 1935 ko RBI Act 1934 ke tahat establish hua tha."
         ),
         ExamQuizItem(
-            exam = "UPSC / GS PYQ",
+            exam = "General Studies Practice",
             question = "India ki sabse lambi nadi (length inside India) kaun si hai?",
             options = listOf("Yamuna", "Ganga", "Godavari", "Brahmaputra"),
             correctIndex = 1,
             explanation = "Ganga Bharat mein lagbhag 2,525 km lambi hai."
         ),
         ExamQuizItem(
-            exam = "SSC Science PYQ",
+            exam = "Science Practice",
             question = "Vitamin C ki kami se kaun si bimari hoti hai?",
             options = listOf("Rickets", "Scurvy", "Beriberi", "Night Blindness"),
             correctIndex = 1,
             explanation = "Vitamin C (Ascorbic acid) ki kami se Scurvy hoti hai."
         ),
         ExamQuizItem(
-            exam = "UPSC Polity PYQ",
+            exam = "Polity Practice",
             question = "Rajya Sabha ka ex-officio Chairman kaun hota hai?",
             options = listOf("President", "Prime Minister", "Vice President", "Lok Sabha Speaker"),
             correctIndex = 2,
             explanation = "Article 64 ke mutabik Bharat ka Vice President Rajya Sabha ka Chairman hota hai."
         ),
         ExamQuizItem(
-            exam = "SSC History PYQ",
+            exam = "History Practice",
             question = "Panipat ki pehli ladai (First Battle of Panipat) kis varsh hui thi?",
             options = listOf("1526", "1556", "1761", "1576"),
             correctIndex = 0,
             explanation = "21 April 1526 ko Babur aur Ibrahim Lodi ke beech Panipat ki pehli ladai hui thi."
         ),
         ExamQuizItem(
-            exam = "SSC Geography PYQ",
+            exam = "Geography Practice",
             question = "Kark Rekha (Tropic of Cancer) Bharat ke kitne rajyon se hokar guzarti hai?",
             options = listOf("6", "7", "8", "9"),
             correctIndex = 2,
             explanation = "Gujarat, Rajasthan, MP, Chhattisgarh, Jharkhand, West Bengal, Tripura, Mizoram (total 8 rajya)."
         ),
         ExamQuizItem(
-            exam = "SSC CHSL PYQ",
+            exam = "Science Practice",
             question = "SI unit of Electric Current kya hoti hai?",
             options = listOf("Volt", "Ohm", "Ampere", "Watt"),
             correctIndex = 2,
@@ -93,10 +94,10 @@ class ExamQuestionFetcher(context: Context) {
 
     fun loadAllQuestions(): List<ExamQuizItem> {
         val cached = loadCachedOnlineQuestions()
-        return builtInPyqBank() + cached
+        return builtInPracticeBank() + cached
     }
 
-    fun lastUpdatedDate(): String = prefs.getString("last_updated", "Built-in PYQ Bank") ?: "Built-in PYQ Bank"
+    fun lastUpdatedDate(): String = prefs.getString("last_updated", "Built-in GK Practice Bank") ?: "Built-in GK Practice Bank"
 
     fun needsDailyRefresh(): Boolean {
         val today = todayKey()
@@ -105,7 +106,7 @@ class ExamQuestionFetcher(context: Context) {
 
     suspend fun fetchFreshQuestions(): Result<List<ExamQuizItem>> = withContext(Dispatchers.IO) {
         runCatching {
-            val url = "https://opentdb.com/api.php?amount=12&type=multiple"
+            val url = "https://opentdb.com/api.php?amount=12&category=9&type=multiple"
             val req = Request.Builder()
                 .url(url)
                 .addHeader("User-Agent", "MyLaddooAndroidApp/1.0")
@@ -130,7 +131,7 @@ class ExamQuestionFetcher(context: Context) {
                     val correctIdx = options.indexOf(correct)
                     fetched.add(
                         ExamQuizItem(
-                            exam = "Live • ${category.take(18)}",
+                            exam = "OpenTDB • ${category.take(18)}",
                             question = question,
                             options = options,
                             correctIndex = correctIdx,
@@ -143,7 +144,7 @@ class ExamQuestionFetcher(context: Context) {
             if (fetched.isNotEmpty()) {
                 saveCachedOnlineQuestions(fetched)
             }
-            builtInPyqBank() + fetched
+            builtInPracticeBank() + fetched
         }
     }
 
