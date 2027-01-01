@@ -209,19 +209,24 @@ fun AiHubScreen(
                     WebView(ctx).apply {
                         val cm = CookieManager.getInstance()
                         cm.setAcceptCookie(true)
-                        cm.setAcceptThirdPartyCookies(this, true)
+                        cm.setAcceptThirdPartyCookies(this, false)
 
                         settings.apply {
                             javaScriptEnabled = true
                             domStorageEnabled = true
-                            databaseEnabled = true
+                            databaseEnabled = false
+                            allowFileAccess = false
+                            allowContentAccess = false
+                            allowFileAccessFromFileURLs = false
+                            allowUniversalAccessFromFileURLs = false
+                            safeBrowsingEnabled = true
                             loadsImagesAutomatically = true
                             useWideViewPort = true
                             loadWithOverviewMode = true
                             setSupportZoom(true)
                             builtInZoomControls = true
                             displayZoomControls = false
-                            mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                             userAgentString = settings.userAgentString
                                 .replace("; wv", "")
                                 .replace("Version/4.0 ", "")
@@ -233,10 +238,10 @@ fun AiHubScreen(
                                 request: WebResourceRequest?
                             ): Boolean {
                                 val u = request?.url?.toString().orEmpty()
-                                return if (u.startsWith("http://") || u.startsWith("https://")) {
-                                    false // Always load inside this in-app WebView!
+                                return if (u.startsWith("https://", ignoreCase = true)) {
+                                    false // Keep HTTPS pages inside the portal.
                                 } else {
-                                    true
+                                    true // Block insecure HTTP and non-web schemes.
                                 }
                             }
 

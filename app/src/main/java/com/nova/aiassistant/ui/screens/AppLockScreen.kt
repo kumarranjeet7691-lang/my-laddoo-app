@@ -20,8 +20,11 @@ import androidx.compose.material.icons.automirrored.rounded.Backspace
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -31,6 +34,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nova.aiassistant.R
@@ -42,25 +46,57 @@ import com.nova.aiassistant.ui.theme.NovaSurfaceHigh
 import com.nova.aiassistant.ui.theme.NovaTextPrimary
 import com.nova.aiassistant.ui.theme.NovaTextSecondary
 import com.nova.aiassistant.ui.theme.NovaViolet
+import kotlinx.coroutines.delay
 
 @Composable
 fun AppLockScreen(
-    correctPin: String,
+    verifyPin: (String) -> Boolean,
     onUnlocked: () -> Unit
 ) {
+    val context = LocalContext.current
+    val lockPrefs = remember { context.getSharedPreferences("laddoo_lock_prefs", android.content.Context.MODE_PRIVATE) }
     var entered by remember { mutableStateOf("") }
     var wrongError by remember { mutableStateOf(false) }
+    var failedAttempts by remember { mutableIntStateOf(lockPrefs.getInt("pin_failed_attempts", 0)) }
+    var lockoutUntil by remember { mutableLongStateOf(lockPrefs.getLong("pin_lockout_until", 0L)) }
+    var currentTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val lockoutRemaining = ((lockoutUntil - currentTime + 999L) / 1000L).toInt().coerceAtLeast(0)
+
+    LaunchedEffect(lockoutUntil) {
+        while (System.currentTimeMillis() < lockoutUntil) {
+            delay(1000L)
+            currentTime = System.currentTimeMillis()
+        }
+        currentTime = System.currentTimeMillis()
+    }
 
     fun pressDigit(d: String) {
-        if (entered.length < 4) {
-            wrongError = false
-            entered += d
-            if (entered.length == 4) {
-                if (entered == correctPin) {
-                    onUnlocked()
+        if (lockoutRemaining > 0 || entered.length >= 4) return
+        wrongError = false
+        entered += d
+        if (entered.length == 4) {
+            if (verifyPin(entered)) {
+                lockPrefs.edit()
+                    .remove("pin_failed_attempts")
+                    .remove("pin_lockout_until")
+                    .apply()
+                failedAttempts = 0
+                lockoutUntil = 0L
+                onUnlocked()
+            } else {
+                wrongError = true
+                entered = ""
+                failedAttempts += 1
+                if (failedAttempts >= 5) {
+                    failedAttempts = 0
+                    lockoutUntil = System.currentTimeMillis() + 30_000L
+                    currentTime = System.currentTimeMillis()
+                    lockPrefs.edit()
+                        .putInt("pin_failed_attempts", 0)
+                        .putLong("pin_lockout_until", lockoutUntil)
+                        .apply()
                 } else {
-                    wrongError = true
-                    entered = ""
+                    lockPrefs.edit().putInt("pin_failed_attempts", failedAttempts).apply()
                 }
             }
         }
@@ -91,7 +127,11 @@ fun AppLockScreen(
         Text("My Laddoo Locked", color = NovaTextPrimary, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(4.dp))
         Text(
-            if (wrongError) "Galat PIN! Dobara try karo." else "Apna 4-digit PIN daalo",
+            when {
+                lockoutRemaining > 0 -> "Too many wrong attempts. ${lockoutRemaining}s baad try karo."
+                wrongError -> "Galat PIN! Dobara try karo."
+                else -> "Apna 4-digit PIN daalo"
+            },
             color = if (wrongError) NovaRose else NovaTextSecondary,
             fontSize = 13.sp
         )
@@ -131,7 +171,7 @@ fun AppLockScreen(
                                     .clip(CircleShape)
                                     .background(NovaSurfaceHigh)
                                     .border(1.dp, NovaBorder, CircleShape)
-                                    .clickable {
+                                    .clickable(enabled = lockoutRemaining == 0) {
                                         if (entered.isNotEmpty()) entered = entered.dropLast(1)
                                     },
                                 contentAlignment = Alignment.Center
@@ -144,7 +184,7 @@ fun AppLockScreen(
                                     .clip(CircleShape)
                                     .background(NovaSurfaceHigh)
                                     .border(1.dp, NovaBorder, CircleShape)
-                                    .clickable { pressDigit(key) },
+                                    .clickable(enabled = lockoutRemaining == 0) { pressDigit(key) },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(key, color = NovaTextPrimary, fontSize = 24.sp, fontWeight = FontWeight.SemiBold)

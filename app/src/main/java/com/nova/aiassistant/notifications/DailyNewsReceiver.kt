@@ -16,8 +16,6 @@ import java.util.Calendar
 class DailyNewsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         showDailyNotification(context)
-        // Re-schedule for tomorrow 07:00 AM
-        scheduleDailyReminder(context, 7, 0)
     }
 
     companion object {
@@ -26,20 +24,20 @@ class DailyNewsReceiver : BroadcastReceiver() {
         private const val REQ_CODE = 7002
 
         private val messages = listOf(
-            "Aaj ka The Hindu, Indian Express & PIB News ready hai + naye SSC/UPSC questions update ho gaye!",
-            "Good morning! Daily Newspaper aur SSC CGL/PYQ quiz solve karne ka time ho gaya!",
-            "Daily Current Affairs & fresh Govt Exam questions aa gaye hain — My Laddoo kholo aur streak banao!",
-            "Har din ki tayari hi officer banati hai! Aaj ka newspaper aur 5 GK questions abhi check karo."
+            "Good morning! Aaj ka study goal set karo aur apni preparation continue rakho.",
+            "Daily study reminder: syllabus checklist, GK practice aur revision ke liye My Laddoo kholo.",
+            "Consistency matters. Aaj 25-minute focused study session complete karo.",
+            "Aaj ki preparation shuru karo — Exams tab mein newspaper links aur available practice questions milenge."
         )
 
         fun ensureChannel(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 val channel = NotificationChannel(
                     CHANNEL_ID,
-                    "Daily News & SSC Updates",
+                    "Daily Study Reminders",
                     NotificationManager.IMPORTANCE_DEFAULT
                 ).apply {
-                    description = "Daily morning newspaper alerts, current affairs, and updated SSC/UPSC questions"
+                    description = "Daily study reminders only; this notification does not fetch news content."
                 }
                 val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
                 nm.createNotificationChannel(channel)
@@ -63,7 +61,7 @@ class DailyNewsReceiver : BroadcastReceiver() {
 
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle("My Laddoo • Daily News & SSC Quiz")
+                .setContentTitle("My Laddoo • Daily Study Reminder")
                 .setContentText(body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                 .setAutoCancel(true)

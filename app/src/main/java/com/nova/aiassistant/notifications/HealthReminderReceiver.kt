@@ -16,17 +16,14 @@ import java.util.concurrent.TimeUnit
 class HealthReminderReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val type = intent?.getStringExtra(EXTRA_TYPE) ?: TYPE_WATER
-        if (type == TYPE_WATER) {
-            showNotification(
+        when (type) {
+            TYPE_WATER -> showNotification(
                 context = context,
                 id = 8001,
                 title = "My Laddoo • Water Time!",
                 body = "1 glass paani pee lo! Study aur health dono ke liye hydration zaroori hai."
             )
-            // Check period proximity privately at the same time
-            checkAndNotifyPeriod(context)
-        } else if (type == TYPE_PERIOD) {
-            checkAndNotifyPeriod(context, forceTest = true)
+            TYPE_PERIOD -> checkAndNotifyPeriod(context)
         }
     }
 
@@ -36,6 +33,7 @@ class HealthReminderReceiver : BroadcastReceiver() {
         const val TYPE_WATER = "water"
         const val TYPE_PERIOD = "period"
         private const val WATER_REQ = 8101
+        private const val PERIOD_REQ = 8102
 
         fun ensureChannel(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -84,7 +82,7 @@ class HealthReminderReceiver : BroadcastReceiver() {
                 }
                 return
             }
-            val cycleLength = prefs.getInt("cycle_length", 28)
+            val cycleLength = prefs.getInt("cycle_length", 28).coerceIn(21, 40)
             val daysPassed = TimeUnit.MILLISECONDS.toDays(System.currentTimeMillis() - lastMs).toInt().coerceAtLeast(0)
             val daysLeft = (cycleLength - (daysPassed % cycleLength)).let { if (it == 0) cycleLength else it }
             if (forceTest || daysLeft in 1..2) {
@@ -93,7 +91,12 @@ class HealthReminderReceiver : BroadcastReceiver() {
                 } else {
                     "Cycle Day ${(daysPassed % cycleLength) + 1} • Next period est. $daysLeft din mein."
                 }
-                showNotification(context, 8002, "My Laddoo • Cycle Alert", msg)
+                showNotification(
+                    context,
+                    8002,
+                    "My Laddoo • Private Health Reminder",
+                    "A private health reminder is ready. Open My Laddoo's Health tab to view details."
+                )
             }
         }
 
@@ -126,6 +129,48 @@ class HealthReminderReceiver : BroadcastReceiver() {
             val pi = PendingIntent.getBroadcast(
                 context,
                 WATER_REQ,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            am.cancel(pi)
+        }
+
+        /** Independent daily check so cycle alerts do not depend on water reminders. */
+        fun schedulePeriodReminders(context: Context, hour: Int = 9, minute: Int = 0) {
+            ensureChannel(context)
+            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val intent = Intent(context, HealthReminderReceiver::class.java).apply {
+                putExtra(EXTRA_TYPE, TYPE_PERIOD)
+            }
+            val pi = PendingIntent.getBroadcast(
+                context,
+                PERIOD_REQ,
+                intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val nextCheck = java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.HOUR_OF_DAY, hour)
+                set(java.util.Calendar.MINUTE, minute)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+                if (timeInMillis <= System.currentTimeMillis()) add(java.util.Calendar.DAY_OF_YEAR, 1)
+            }
+            am.setInexactRepeating(
+                AlarmManager.RTC_WAKEUP,
+                nextCheck.timeInMillis,
+                AlarmManager.INTERVAL_DAY,
+                pi
+            )
+        }
+
+        fun cancelPeriodReminders(context: Context) {
+            val am = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+            val intent = Intent(context, HealthReminderReceiver::class.java).apply {
+                putExtra(EXTRA_TYPE, TYPE_PERIOD)
+            }
+            val pi = PendingIntent.getBroadcast(
+                context,
+                PERIOD_REQ,
                 intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )

@@ -37,7 +37,9 @@ class WebSearchHelper {
         "kaisi", "ho", "hai", "hain", "hoon", "hu", "tum", "aap", "main", "mera", "meri",
         "mere", "theek", "thik", "badhiya", "badiya", "mast", "bhai", "dost", "yaar", "bro",
         "thanks", "thank", "you", "shukriya", "ok", "okay", "bye", "haan", "ha", "nahi", "na",
-        "sun", "suno", "bata", "batao", "kar", "karo", "kr", "kro", "raha", "rahi", "rahe"
+        "sun", "suno", "bata", "batao", "bta", "kar", "karo", "kr", "kro", "raha", "rahi", "rahe",
+        "how", "are", "what", "who", "is", "the", "me", "please", "tell", "about", "up", "doing",
+        "kuch", "aur", "ab", "toh", "fir", "phir", "ka", "ki", "ke", "ko", "se", "mein", "mai"
     )
 
     /**
@@ -53,7 +55,8 @@ class WebSearchHelper {
 
     suspend fun lookup(rawQuery: String, forceSearch: Boolean = false): WebAnswer? =
         withContext(Dispatchers.IO) {
-            if (!forceSearch && !isSearchWorthy(rawQuery)) return@withContext null
+            // Explicit Web Search must not override the conversational-intent guard.
+            if (!isSearchWorthy(rawQuery)) return@withContext null
             val query = cleanQuery(rawQuery)
             if (query.isBlank()) return@withContext null
 
@@ -66,10 +69,13 @@ class WebSearchHelper {
                 ?.takeIf { isRelevant(it, meaningfulTokens) }
                 ?.let { return@withContext it }
 
-            // 2. Wikipedia Search + Summary API (with strict relevance validation!)
-            runCatching { queryWikipedia(query, meaningfulTokens) }.getOrNull()
-                ?.takeIf { isRelevant(it, meaningfulTokens) }
-                ?.let { return@withContext it }
+            // Wikipedia is a fallback reference only in an explicitly selected search/research mode.
+            // Ordinary Smart chat must not silently turn every informational phrase into a Wikipedia lookup.
+            if (forceSearch) {
+                runCatching { queryWikipedia(query, meaningfulTokens) }.getOrNull()
+                    ?.takeIf { isRelevant(it, meaningfulTokens) }
+                    ?.let { return@withContext it }
+            }
 
             null
         }

@@ -22,6 +22,9 @@ class SearchRelevanceRegressionTest {
         assertFalse(helper.isSearchWorthy("namaste kaise ho bhai"))
         assertFalse(helper.isSearchWorthy("thanks yaar"))
         assertFalse(helper.isSearchWorthy("good morning dost"))
+        assertFalse(helper.isSearchWorthy("hello bro how are you"))
+        assertFalse(helper.isSearchWorthy("kya chal raha hai bhai"))
+        assertFalse(helper.isSearchWorthy("aur bata kya haal hai"))
     }
 
     @Test
@@ -29,11 +32,13 @@ class SearchRelevanceRegressionTest {
         assertTrue(helper.isSearchWorthy("Asha Bhosle ke songs batao"))
         assertTrue(helper.isSearchWorthy("SSC CGL 2027 notification"))
         assertTrue(helper.isSearchWorthy("Reserve Bank of India governor"))
+        assertTrue(helper.isSearchWorthy("What is the capital of India?"))
     }
 
     @Test
     fun freeFirstProviderEnforcement_isAccurate() {
         assertTrue(AiProvider.GEMINI.isFreeTier)
+        assertEquals("gemini-3.5-flash-lite", AiProvider.GEMINI.defaultModel)
         assertTrue(AiProvider.GROQ.isFreeTier)
         assertTrue(AiProvider.OPENROUTER.isFreeTier)
         assertFalse(AiProvider.OPENAI.isFreeTier)
@@ -43,11 +48,13 @@ class SearchRelevanceRegressionTest {
     }
 
     @Test
-    fun capabilityMatrix_reportsVisionOnlyWhereSupported() {
-        assertTrue(ProviderCapabilityRegistry.forProvider(AiProvider.GEMINI).imageVision)
-        assertTrue(ProviderCapabilityRegistry.forProvider(AiProvider.OPENAI).imageVision)
-        assertFalse(ProviderCapabilityRegistry.forProvider(AiProvider.GROQ).imageVision)
-        assertFalse(ProviderCapabilityRegistry.forProvider(AiProvider.DEEPSEEK).imageVision)
-        assertFalse(ProviderCapabilityRegistry.forProvider(AiProvider.OPENROUTER).imageVision)
+    fun capabilityMatrix_reportsOnlyImplementedVisionPath() {
+        AiProvider.entries.forEach { provider ->
+            assertEquals(
+                "Vision must reflect the app's implemented client path for ${provider.displayName}",
+                provider == AiProvider.GEMINI,
+                ProviderCapabilityRegistry.forProvider(provider).imageVision
+            )
+        }
     }
 }

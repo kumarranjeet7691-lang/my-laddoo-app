@@ -11,7 +11,7 @@ enum class AiProvider(
     GEMINI(
         id = "gemini",
         displayName = "Google Gemini",
-        defaultModel = "gemini-2.5-flash",
+        defaultModel = "gemini-3.5-flash-lite",
         defaultBaseUrl = "https://generativelanguage.googleapis.com",
         keyHint = "AIza...",
         isFreeTier = true
@@ -130,7 +130,7 @@ data class AppSettings(
 
 enum class AssistantStatus(val label: String) {
     READY("Ready • AI Mode"),
-    READY_ONLINE("Online • Smart Mode"),
+    READY_ONLINE("Offline tools ready • AI key needed"),
     LISTENING("Listening..."),
     THINKING("Thinking..."),
     SPEAKING("Speaking..."),

@@ -51,7 +51,7 @@ class StepSensorManager(
 
         val todaySensorSteps = (rawTotal - baseline).coerceAtLeast(0)
         val existingManual = prefs.getInt("steps_manual_bonus", 0)
-        val combined = todaySensorSteps + existingManual
+        val combined = (todaySensorSteps + existingManual).coerceAtLeast(0)
         prefs.edit().putInt("steps_today", combined).apply()
         onStepsUpdated(combined)
     }

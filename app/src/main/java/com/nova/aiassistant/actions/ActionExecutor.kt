@@ -13,6 +13,7 @@ import com.nova.aiassistant.data.ActionResultBadge
 import com.nova.aiassistant.data.NovaDatabase
 import org.json.JSONObject
 import java.net.URLEncoder
+import java.net.URI
 import java.util.Locale
 
 data class ParsedAiOutput(
@@ -44,14 +45,18 @@ class ActionExecutor(
         val lower = input.trim().lowercase(Locale.getDefault())
 
         return when {
-            (lower.contains("torch") || lower.contains("flashlight") || lower.contains("flash light")) &&
-                (lower.contains("on") || lower.contains("chalu") || lower.contains("jala") || lower.contains("khol")) -> {
+            lower.startsWith("torch on") || lower.startsWith("flashlight on") ||
+                lower.startsWith("flash light on") || lower.startsWith("turn on torch") ||
+                lower.startsWith("turn on flashlight") || lower.startsWith("torch chalu") ||
+                lower.startsWith("flashlight chalu") || lower.startsWith("torch jala") -> {
                 val badge = execute(JSONObject().put("type", "torch").put("state", "on"))
                 Pair(if (badge.success) "Torch ON kar di hai." else badge.detail, badge)
             }
 
-            (lower.contains("torch") || lower.contains("flashlight") || lower.contains("flash light")) &&
-                (lower.contains("off") || lower.contains("band") || lower.contains("bujha")) -> {
+            lower.startsWith("torch off") || lower.startsWith("flashlight off") ||
+                lower.startsWith("flash light off") || lower.startsWith("turn off torch") ||
+                lower.startsWith("turn off flashlight") || lower.startsWith("torch band") ||
+                lower.startsWith("flashlight band") || lower.startsWith("torch bujha") -> {
                 val badge = execute(JSONObject().put("type", "torch").put("state", "off"))
                 Pair(if (badge.success) "Torch OFF kar di hai." else badge.detail, badge)
             }
@@ -68,27 +73,27 @@ class ActionExecutor(
                 } else null
             }
 
-            lower.contains("volume") && (lower.contains("mute") || lower.contains("silent")) -> {
+            (lower.startsWith("volume mute") || lower.startsWith("mute volume") || lower.startsWith("volume silent")) -> {
                 val badge = execute(JSONObject().put("type", "volume").put("level", "mute"))
-                Pair("Volume mute kar diya hai.", badge)
+                Pair(if (badge.success) "Volume mute kar diya hai." else badge.detail, badge)
             }
 
-            lower.contains("volume") && (lower.contains("max") || lower.contains("full")) -> {
+            (lower.startsWith("volume max") || lower.startsWith("volume full")) -> {
                 val badge = execute(JSONObject().put("type", "volume").put("level", "max"))
-                Pair("Volume full kar diya hai.", badge)
+                Pair(if (badge.success) "Volume full kar diya hai." else badge.detail, badge)
             }
 
-            lower.contains("volume") && (lower.contains("up") || lower.contains("badha") || lower.contains("high")) -> {
+            (lower.startsWith("volume up") || lower.startsWith("volume badha") || lower.startsWith("awaaz badhao")) -> {
                 val badge = execute(JSONObject().put("type", "volume").put("level", "up"))
-                Pair("Volume badha diya hai.", badge)
+                Pair(if (badge.success) "Volume badha diya hai." else badge.detail, badge)
             }
 
-            lower.contains("volume") && (lower.contains("down") || lower.contains("kam") || lower.contains("low")) -> {
+            (lower.startsWith("volume down") || lower.startsWith("volume kam") || lower.startsWith("awaaz kam")) -> {
                 val badge = execute(JSONObject().put("type", "volume").put("level", "down"))
-                Pair("Volume kam kar diya hai.", badge)
+                Pair(if (badge.success) "Volume kam kar diya hai." else badge.detail, badge)
             }
 
-            lower.contains("alarm") -> {
+            lower.startsWith("set alarm") || lower.startsWith("alarm set") || lower.startsWith("alarm laga") || lower.startsWith("alarm for") || lower.startsWith("alarm at") -> {
                 val m = Regex("""(\d{1,2})(?::(\d{2}))?""").find(lower)
                 if (m != null) {
                     var hour = m.groupValues[1].toIntOrNull() ?: 7
@@ -102,11 +107,11 @@ class ActionExecutor(
                     val badge = execute(
                         JSONObject().put("type", "alarm").put("hour", hour).put("minute", minute).put("label", "My Laddoo Alarm")
                     )
-                    Pair("Alarm set kar diya ${String.format(Locale.getDefault(), "%02d:%02d", hour, minute)} ka!", badge)
+                    Pair(if (badge.success) "Clock app mein alarm confirm karo." else badge.detail, badge)
                 } else null
             }
 
-            lower.contains("timer") -> {
+            lower.startsWith("set timer") || lower.startsWith("start timer") || lower.startsWith("timer for") || lower.startsWith("timer laga") -> {
                 val m = Regex("""(\d+)\s*(min|minute|minutes|sec|second|seconds|ghanta|hour)?""").find(lower)
                 if (m != null) {
                     val value = m.groupValues[1].toIntOrNull() ?: 1
@@ -117,12 +122,12 @@ class ActionExecutor(
                         else -> value * 60
                     }
                     val badge = execute(JSONObject().put("type", "timer").put("seconds", seconds).put("label", "My Laddoo Timer"))
-                    Pair("$value ${unit.ifBlank { "minute" }} ka timer laga diya!", badge)
+                    Pair(if (badge.success) "Clock app mein timer confirm karo." else badge.detail, badge)
                 } else null
             }
 
-            lower.startsWith("call ") -> {
-                val digits = lower.removePrefix("call ").filter { it.isDigit() || it == '+' }
+            lower.startsWith("call ") || lower.startsWith("dial ") -> {
+                val digits = lower.removePrefix("call ").removePrefix("dial ").filter { it.isDigit() || it == '+' }
                 if (digits.length >= 3) {
                     val badge = execute(JSONObject().put("type", "dial").put("number", digits))
                     Pair("Dialer open kar diya: $digits", badge)
@@ -130,7 +135,8 @@ class ActionExecutor(
             }
 
             lower.startsWith("note ") || lower.startsWith("note:") -> {
-                val content = input.substringAfter(" ").trim().removePrefix(":").trim()
+                val trimmedInput = input.trim()
+                val content = if (lower.startsWith("note:")) trimmedInput.substringAfter(":").trim() else trimmedInput.substringAfter(" ", "").trim()
                 if (content.isNotBlank()) {
                     val badge = execute(
                         JSONObject()
@@ -153,7 +159,7 @@ class ActionExecutor(
                     .trim()
                 if (query.isNotBlank()) {
                     val badge = execute(JSONObject().put("type", "search").put("query", query))
-                    Pair("Google pe \"$query\" search kar raha hoon.", badge)
+                    Pair(if (badge.success) "Google pe \"$query\" search kar raha hoon." else badge.detail, badge)
                 } else null
             }
 
@@ -296,7 +302,7 @@ class ActionExecutor(
         }
         context.startActivity(intent)
         val formatted = String.format(Locale.getDefault(), "%02d:%02d", safeHour, safeMin)
-        return ActionResultBadge("Alarm Set", "$formatted • $label", true)
+        return ActionResultBadge("Alarm Screen Opened", "$formatted • confirm this alarm in your Clock app", true)
     }
 
     private fun setTimer(seconds: Int, label: String): ActionResultBadge {
@@ -308,7 +314,7 @@ class ActionExecutor(
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(intent)
-        return ActionResultBadge("Timer Set", "${safeSec}s • $label", true)
+        return ActionResultBadge("Timer Screen Opened", "${safeSec}s • confirm this timer in your Clock app", true)
     }
 
     private fun webSearch(query: String): ActionResultBadge {
@@ -328,15 +334,41 @@ class ActionExecutor(
     }
 
     private fun openUrl(rawUrl: String): ActionResultBadge {
-        val fixed = if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) {
-            rawUrl
-        } else {
-            "https://$rawUrl"
-        }
+        val fixed = normalizeHttpUrl(rawUrl)
+            ?: return ActionResultBadge("Invalid Link", "Only valid HTTP/HTTPS links can be opened", false)
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(fixed))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         context.startActivity(intent)
         return ActionResultBadge("Opened Link", fixed, true)
+    }
+
+    companion object {
+        /** Reject unsafe schemes, malformed URLs, and credential-bearing URLs. */
+        internal fun normalizeHttpUrl(rawUrl: String): String? {
+            val trimmed = rawUrl.trim()
+            if (trimmed.isBlank() || trimmed.any { it.isWhitespace() }) return null
+
+            // Do not turn file:, javascript:, content:, intent:, or other explicit schemes
+            // into apparently-safe HTTPS URLs by blindly prefixing them.
+            val schemeMatch = Regex("^([A-Za-z][A-Za-z0-9+.-]*):").find(trimmed)
+            if (schemeMatch != null) {
+                val explicitScheme = schemeMatch.groupValues[1].lowercase(Locale.ROOT)
+                val remainder = trimmed.substring(schemeMatch.range.last + 1)
+                val looksLikeHostPort = remainder.matches(Regex("""\d+(?:/.*)?"""))
+                if (!looksLikeHostPort && explicitScheme !in setOf("http", "https")) return null
+            }
+
+            val candidate = if (trimmed.startsWith("http://", true) || trimmed.startsWith("https://", true)) {
+                trimmed
+            } else {
+                "https://$trimmed"
+            }
+            val uri = runCatching { URI(candidate) }.getOrNull() ?: return null
+            val scheme = uri.scheme?.lowercase(Locale.ROOT)
+            if (scheme != "http" && scheme != "https") return null
+            if (uri.host.isNullOrBlank() || uri.userInfo != null) return null
+            return uri.toASCIIString()
+        }
     }
 
     private fun openMaps(query: String): ActionResultBadge {
@@ -350,12 +382,13 @@ class ActionExecutor(
     private fun adjustVolume(level: String): ActionResultBadge {
         val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val stream = AudioManager.STREAM_MUSIC
-        when (level.lowercase(Locale.getDefault())) {
+        when (level.lowercase(Locale.ROOT)) {
             "up" -> am.adjustStreamVolume(stream, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
             "down" -> am.adjustStreamVolume(stream, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
             "mute" -> am.setStreamVolume(stream, 0, AudioManager.FLAG_SHOW_UI)
             "max" -> am.setStreamVolume(stream, am.getStreamMaxVolume(stream), AudioManager.FLAG_SHOW_UI)
+            else -> return ActionResultBadge("Volume Not Changed", "Unsupported volume level", false)
         }
-        return ActionResultBadge("Volume Updated", level.uppercase(Locale.getDefault()), true)
+        return ActionResultBadge("Volume Updated", level.uppercase(Locale.ROOT), true)
     }
 }

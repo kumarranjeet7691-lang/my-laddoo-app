@@ -5,7 +5,10 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.nova.aiassistant.NovaApp
 import com.nova.aiassistant.actions.ActionExecutor
+import com.nova.aiassistant.actions.ActionIntentPolicy
 import com.nova.aiassistant.ai.AiClient
+import com.nova.aiassistant.ai.OfflineStudyCoach
+import com.nova.aiassistant.ai.OfflineMathSolver
 import com.nova.aiassistant.ai.WebAnswer
 import com.nova.aiassistant.ai.WebSearchHelper
 import com.nova.aiassistant.data.ActionResultBadge
@@ -320,7 +323,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 } else {
                     appendAssistantMessage(
                         requestId = requestId,
-                        text = "Maine tumhara message samjha: \"$text\".\n\nFull natural AI conversation ke liye **Settings** mein apni **DeepSeek / Qwen / Gemini / Groq / OpenAI** API key add karo.\n*(Google sirf tabhi khulega jab tum khud \"Google pe ... search karo\" bologe.)*",
+                        text = "Maine tumhara message samjha: \"$text\".\n\nFull AI conversation ke liye Settings > Provider mein apni free-tier provider API key add karo.\n\nAbhi bina key ke offline commands, notes, basic study guidance aur supported local tools use kar sakte ho. Latest information ke liye Web Search mode ek online lookup try karega.",
                         badge = ActionResultBadge("No API Key", "Settings → Provider", false),
                         speakIfEnabled = fromVoice,
                         aiMode = mode.label
@@ -354,15 +357,31 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
             result.onSuccess { rawReply ->
                 val parsed = actionExecutor.parseAiOutput(rawReply)
-                val badge = parsed.actionJson?.let { actionJson ->
-                    val b = actionExecutor.execute(actionJson)
-                    refreshLocalLists()
-                    b
-                } ?: webContext?.let {
-                    ActionResultBadge("${settings.provider.displayName} • ${it.source}", mode.label, true)
-                } ?: ActionResultBadge(settings.provider.displayName, mode.label, true)
+                val requestedAction = parsed.actionJson
+                val actionAllowed = requestedAction?.let {
+                    ActionIntentPolicy.isExplicitlyRequested(it.optString("type"), text)
+                } == true
 
-                val displayText = parsed.cleanText.ifBlank { badge.detail }
+                val badge = when {
+                    requestedAction != null && !actionAllowed ->
+                        ActionResultBadge("Action Not Executed", "No matching explicit command in your message", false)
+                    actionAllowed -> {
+                        val actionResult = actionExecutor.execute(requestedAction!!)
+                        refreshLocalLists()
+                        actionResult
+                    }
+                    webContext != null ->
+                        ActionResultBadge("${settings.provider.displayName} • ${webContext.source}", mode.label, true)
+                    else -> ActionResultBadge(settings.provider.displayName, mode.label, true)
+                }
+
+                val displayText = parsed.cleanText.ifBlank {
+                    if (requestedAction != null && !actionAllowed) {
+                        "Maine phone action perform nahi kiya, kyunki tumhare message mein us action ki clear request nahi thi."
+                    } else {
+                        badge.detail
+                    }
+                }
                 appendAssistantMessage(
                     requestId = requestId,
                     text = displayText,
@@ -472,13 +491,24 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // ---- Settings ----
+    fun loadProviderApiKey(provider: com.nova.aiassistant.data.AiProvider): String =
+        prefs.loadApiKey(provider)
+
     fun saveSettings(newSettings: AppSettings) {
-        prefs.saveSettings(newSettings)
+        try {
+            prefs.saveSettings(newSettings)
+        } catch (error: Exception) {
+            _uiState.update {
+                it.copy(toastMessage = error.message ?: "Secure storage unavailable. API key was not saved.")
+            }
+            return
+        }
+
         voiceManager.setLocale(newSettings.voiceLocale)
         _uiState.update {
             it.copy(
                 settings = newSettings,
-                toastMessage = "Settings saved!",
+                toastMessage = "Settings saved securely!",
                 status = computeStatus(it.isListening, it.isThinking, it.isSpeaking, newSettings.apiKey)
             )
         }
@@ -502,7 +532,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun tryLocalConversationalOrUtility(raw: String, userName: String): String? {
         val lower = raw.trim().lowercase(java.util.Locale.getDefault())
         val namePart = if (userName.isNotBlank()) " $userName" else ""
+        val examPrefs = app.getSharedPreferences("laddoo_exam_prefs", android.content.Context.MODE_PRIVATE)
+        val targetExam = examPrefs.getString("target_exam", "SSC CGL") ?: "SSC CGL"
+        val offlineStudyResponse = OfflineStudyCoach.responseFor(raw, targetExam)
+        val offlineMathAnswer = OfflineMathSolver.solve(raw)
         return when {
+            offlineMathAnswer != null -> offlineMathAnswer
+            offlineStudyResponse != null -> offlineStudyResponse
             lower.startsWith("remember ") || lower.startsWith("yaad rakhna ") || lower.startsWith("yaad rakh ") -> {
                 val fact = raw.replace(Regex("(?i)^(remember|yaad rakhna|yaad rakh)\\s+(that|ki)?\\s*"), "").trim()
                 if (fact.isNotBlank()) {
@@ -528,23 +564,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 "Sensitive Skin Barrier Care (not medical diagnosis):\n1) Naye actives/fragranced products pause karo.\n2) Lukewarm water se gentle cleanser use karo.\n3) Simple fragrance-free barrier moisturizer lagao.\n4) Patch test zaroor karo; persistent redness/itching ke liye dermatologist se milo."
             !webSearchHelper.isSearchWorthy(raw) ->
                 "Main badhiya hoon$namePart! Tum batao, kya help chahiye?"
-            lower.matches(Regex("""^\s*-?\d+(\.\d+)?\s*[+\-*/x]\s*-?\d+(\.\d+)?\s*$""")) -> {
-                val m = Regex("""^\s*(-?\d+(?:\.\d+)?)\s*([+\-*/x])\s*(-?\d+(?:\.\d+)?)\s*$""").find(lower)
-                if (m != null) {
-                    val a = m.groupValues[1].toDoubleOrNull() ?: return null
-                    val op = m.groupValues[2]
-                    val b = m.groupValues[3].toDoubleOrNull() ?: return null
-                    val res = when (op) {
-                        "+" -> a + b
-                        "-" -> a - b
-                        "*", "x" -> a * b
-                        "/" -> if (b != 0.0) a / b else return "Zero se divide nahi kar sakte!"
-                        else -> return null
-                    }
-                    val formatted = if (res % 1.0 == 0.0) res.toLong().toString() else String.format(java.util.Locale.getDefault(), "%.2f", res)
-                    "Jawab hai: **$formatted**"
-                } else null
-            }
             else -> null
         }
     }

@@ -3,6 +3,7 @@ package com.nova.aiassistant.ui.screens
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nova.aiassistant.ai.ProviderCapabilityRegistry
 import com.nova.aiassistant.data.AiProvider
+import com.nova.aiassistant.security.AppLockPinStore
+import com.nova.aiassistant.security.SecureKeyStore
 import com.nova.aiassistant.data.AppSettings
 import com.nova.aiassistant.data.MemoryFact
 import com.nova.aiassistant.ui.theme.LaddooThemeId
@@ -69,6 +72,7 @@ fun SettingsScreen(
     currentTheme: LaddooThemeId = LaddooThemeId.MIDNIGHT_CYAN,
     onThemeChange: (LaddooThemeId) -> Unit = {},
     onCheckUpdates: () -> Unit = {},
+    onLoadProviderKey: (AiProvider) -> String,
     onSaveSettings: (AppSettings) -> Unit,
     onTestConnection: (AppSettings) -> Unit,
     onAddMemory: (String) -> Unit,
@@ -85,9 +89,14 @@ fun SettingsScreen(
     var showKey by remember { mutableStateOf(false) }
     var newMemory by remember { mutableStateOf("") }
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val lockPrefs = remember { context.getSharedPreferences("laddoo_lock_prefs", Context.MODE_PRIVATE) }
-    var pinLockEnabled by remember { mutableStateOf(lockPrefs.getBoolean("pin_enabled", false)) }
-    var pinCode by remember { mutableStateOf(lockPrefs.getString("pin_code", "1234") ?: "1234") }
+    val pinStore = remember(context) { AppLockPinStore(context) }
+    val backupStore = remember(context) { SecureKeyStore(context) }
+    var pinCode by remember { mutableStateOf(pinStore.loadPin()) }
+    var pinLockEnabled by remember {
+        mutableStateOf(lockPrefs.getBoolean("pin_enabled", false) && pinCode.length == 4)
+    }
 
     fun currentDraft() = AppSettings(
         provider = provider,
@@ -133,6 +142,7 @@ fun SettingsScreen(
                             .border(1.dp, if (selected) NovaCyan else NovaBorder, RoundedCornerShape(12.dp))
                             .clickable {
                                 provider = item
+                                apiKey = onLoadProviderKey(item)
                                 model = item.defaultModel
                                 baseUrl = item.defaultBaseUrl
                             }
@@ -184,6 +194,33 @@ fun SettingsScreen(
                     },
                     modifier = Modifier.fillMaxWidth()
                 )
+                Spacer(Modifier.height(4.dp))
+                val providerKeyPage = when (provider) {
+                    AiProvider.GEMINI -> "https://aistudio.google.com/apikey"
+                    AiProvider.GROQ -> "https://console.groq.com/keys"
+                    AiProvider.OPENROUTER -> "https://openrouter.ai/settings/keys"
+                    AiProvider.DEEPSEEK -> "https://platform.deepseek.com/api_keys"
+                    AiProvider.QWEN -> "https://dashscope.console.aliyun.com/apiKey"
+                    AiProvider.OPENAI -> "https://platform.openai.com/api-keys"
+                }
+                OutlinedButton(
+                    onClick = {
+                        runCatching { uriHandler.openUri(providerKeyPage) }
+                            .onFailure { Toast.makeText(context, "Browser open nahi ho saka.", Toast.LENGTH_SHORT).show() }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Get ${provider.displayName} API Key")
+                }
+                Text(
+                    text = if (provider.isFreeTier) {
+                        "Free-tier quota provider ke account aur model ke hisaab se limited hota hai. Billing enable karna zaroori nahi—free quota khatam ho toh requests ruk sakti hain."
+                    } else {
+                        "Is provider par usage paid ho sakta hai. Billing aur pricing provider ke console mein verify karo."
+                    },
+                    color = NovaTextSecondary,
+                    fontSize = 10.sp
+                )
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
                     value = model,
@@ -211,9 +248,7 @@ fun SettingsScreen(
                     }
                     OutlinedButton(
                         onClick = {
-                            val draft = currentDraft()
-                            onSaveSettings(draft)
-                            onTestConnection(draft)
+                            onTestConnection(currentDraft())
                         },
                         modifier = Modifier.weight(1f)
                     ) {
@@ -342,13 +377,19 @@ fun SettingsScreen(
                     Switch(
                         checked = pinLockEnabled,
                         onCheckedChange = { enabled ->
-                            pinLockEnabled = enabled
-                            lockPrefs.edit().putBoolean("pin_enabled", enabled).apply()
-                            Toast.makeText(
-                                context,
-                                if (enabled) "App Lock ON (PIN: $pinCode)" else "App Lock OFF",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            val savedBeforeEnable = !enabled || (pinCode.length == 4 && pinStore.savePin(pinCode))
+                            if (!savedBeforeEnable) {
+                                Toast.makeText(context, "Pehle 4-digit PIN save karo. Secure storage unavailable ho toh App Lock enable nahi hoga.", Toast.LENGTH_LONG).show()
+                            } else if (pinStore.setEnabled(enabled)) {
+                                pinLockEnabled = enabled
+                                Toast.makeText(
+                                    context,
+                                    if (enabled) "App Lock ON" else "App Lock OFF",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                Toast.makeText(context, "PIN secure storage mein save nahi ho saka.", Toast.LENGTH_LONG).show()
+                            }
                         },
                         colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = NovaCyan)
                     )
@@ -359,16 +400,18 @@ fun SettingsScreen(
                     onValueChange = { if (it.length <= 4 && it.all { ch -> ch.isDigit() }) pinCode = it },
                     label = { Text("Set 4-Digit PIN") },
                     singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = {
-                        if (pinCode.length == 4) {
-                            lockPrefs.edit().putString("pin_code", pinCode).apply()
-                            Toast.makeText(context, "PIN saved!", Toast.LENGTH_SHORT).show()
-                        } else {
+                        if (pinCode.length == 4 && pinStore.savePin(pinCode)) {
+                            Toast.makeText(context, "PIN securely saved!", Toast.LENGTH_SHORT).show()
+                        } else if (pinCode.length != 4) {
                             Toast.makeText(context, "Exact 4 digits daalo!", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(context, "Secure storage unavailable. PIN save nahi hua.", Toast.LENGTH_LONG).show()
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = NovaCyan, contentColor = Color(0xFF041118)),
@@ -380,7 +423,7 @@ fun SettingsScreen(
 
             SectionCard(title = "Backup & Restore (1-Tap)") {
                 Text(
-                    "Saara data (exam streak, cycle tracker, steps, water, expenses) phone ke backup file mein save ya restore karo.",
+                    "Encrypted partial local snapshot: exam, health, expense aur diary preferences only. Chat history, Notes tasks, saved AI memories aur API keys include nahi hote. Android Keystore se encrypted hai; file app-specific storage mein hai aur app uninstall hone par delete ho sakti hai — ise full backup mat samajhna.",
                     color = NovaTextSecondary,
                     fontSize = 12.sp
                 )
@@ -390,7 +433,7 @@ fun SettingsScreen(
                         onClick = {
                             runCatching {
                                 val root = org.json.JSONObject()
-                                listOf("laddoo_exam_prefs", "laddoo_health_prefs", "laddoo_expense_prefs").forEach { name ->
+                                listOf("laddoo_exam_prefs", "laddoo_health_prefs", "laddoo_expense_prefs", "laddoo_diary_prefs").forEach { name ->
                                     val sp = context.getSharedPreferences(name, Context.MODE_PRIVATE)
                                     val section = org.json.JSONObject()
                                     sp.all.forEach { (k, v) ->
@@ -399,8 +442,16 @@ fun SettingsScreen(
                                     }
                                     root.put(name, section)
                                 }
-                                val file = java.io.File(context.getExternalFilesDir(null), "MyLaddoo_backup.json")
-                                file.writeText(root.toString(2))
+                                root.put("backup_version", 1)
+                                val backupDir = requireNotNull(context.getExternalFilesDir(null)) {
+                                    "App-specific storage unavailable"
+                                }
+                                val file = java.io.File(backupDir, "MyLaddoo_backup.json")
+                                val encryptedBackup = backupStore.encrypt(
+                                    root.toString(2),
+                                    "my_laddoo_local_backup"
+                                )
+                                file.writeText(encryptedBackup)
                                 Toast.makeText(context, "Backup saved: ${file.name} ✅", Toast.LENGTH_LONG).show()
                             }.onFailure {
                                 Toast.makeText(context, "Backup failed: ${it.message}", Toast.LENGTH_SHORT).show()
@@ -408,21 +459,41 @@ fun SettingsScreen(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = NovaEmerald, contentColor = Color(0xFF041118)),
                         modifier = Modifier.weight(1f)
-                    ) { Text("Backup", fontWeight = FontWeight.Bold) }
+                    ) { Text("Save Local Snapshot", fontWeight = FontWeight.Bold) }
                     OutlinedButton(
                         onClick = {
                             runCatching {
-                                val file = java.io.File(context.getExternalFilesDir(null), "MyLaddoo_backup.json")
+                                val backupDir = requireNotNull(context.getExternalFilesDir(null)) {
+                                    "App-specific storage unavailable"
+                                }
+                                val file = java.io.File(backupDir, "MyLaddoo_backup.json")
                                 if (!file.exists()) {
                                     Toast.makeText(context, "Koi backup file nahi mili!", Toast.LENGTH_SHORT).show()
                                     return@runCatching
                                 }
-                                val root = org.json.JSONObject(file.readText())
-                                val keys = root.keys()
-                                while (keys.hasNext()) {
-                                    val name = keys.next()
+                                val backupContent = backupStore.decrypt(
+                                    file.readText(),
+                                    "my_laddoo_local_backup"
+                                )
+                                require(backupContent.isNotBlank()) { "Backup decrypt nahi ho saka." }
+                                val root = org.json.JSONObject(backupContent)
+                                val backupVersion = root.optInt("backup_version", 1)
+                                require(backupVersion == 1) { "Unsupported backup version: $backupVersion" }
+                                val allowedSections = setOf(
+                                    "laddoo_exam_prefs",
+                                    "laddoo_health_prefs",
+                                    "laddoo_expense_prefs",
+                                    "laddoo_diary_prefs"
+                                )
+                                val sectionNames = root.keys().asSequence()
+                                    .filter { it != "backup_version" }
+                                    .toList()
+                                require(sectionNames.all { it in allowedSections }) {
+                                    "Backup contains an unsupported data section."
+                                }
+                                sectionNames.forEach { name ->
                                     val section = root.getJSONObject(name)
-                                    val editor = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit()
+                                    val editor = context.getSharedPreferences(name, Context.MODE_PRIVATE).edit().clear()
                                     val sk = section.keys()
                                     while (sk.hasNext()) {
                                         val k = sk.next()
@@ -446,7 +517,7 @@ fun SettingsScreen(
                             }
                         },
                         modifier = Modifier.weight(1f)
-                    ) { Text("Restore", color = NovaCyan) }
+                    ) { Text("Restore Snapshot", color = NovaCyan) }
                 }
             }
 

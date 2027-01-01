@@ -26,6 +26,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.nova.aiassistant.notifications.DailyNewsReceiver
+import com.nova.aiassistant.security.AppLockPinStore
 import com.nova.aiassistant.notifications.HealthReminderReceiver
 import com.nova.aiassistant.ui.MainViewModel
 import com.nova.aiassistant.ui.screens.AiHubScreen
@@ -60,6 +62,31 @@ import com.nova.aiassistant.ui.theme.NovaTheme
 private data class NavTab(val label: String, val icon: ImageVector)
 
 class MainActivity : ComponentActivity() {
+    private var unlockedState: MutableState<Boolean>? = null
+
+    override fun onStop() {
+        super.onStop()
+        val lockEnabled = getSharedPreferences("laddoo_lock_prefs", MODE_PRIVATE)
+            .getBoolean("pin_enabled", false)
+        if (lockEnabled && !isChangingConfigurations) {
+            unlockedState?.value = false
+        }
+    }
+
+    override fun onRetainCustomNonConfigurationInstance(): Any? =
+        unlockedState?.value
+
+    override fun onResume() {
+        super.onResume()
+        val lockEnabled = getSharedPreferences("laddoo_lock_prefs", MODE_PRIVATE)
+            .getBoolean("pin_enabled", false)
+        if (lockEnabled) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        } else {
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         DailyNewsReceiver.ensureChannel(this)
@@ -71,21 +98,39 @@ class MainActivity : ComponentActivity() {
         if (healthPrefs.getBoolean("water_reminder_enabled", true)) {
             HealthReminderReceiver.scheduleWaterReminders(this)
         }
+        if (healthPrefs.getBoolean("period_reminder_enabled", true)) {
+            HealthReminderReceiver.schedulePeriodReminders(this)
+        }
+
+        // Unlock only with a verified 4-digit PIN from encrypted storage.
+        val lockPrefs = getSharedPreferences("laddoo_lock_prefs", MODE_PRIVATE)
+        val pinStore = AppLockPinStore(this)
+        val savedPin = pinStore.loadPin()
+        val lockEnabled = lockPrefs.getBoolean("pin_enabled", false) && savedPin.length == 4
+        if (lockPrefs.getBoolean("pin_enabled", false) && !lockEnabled) {
+            lockPrefs.edit().putBoolean("pin_enabled", false).apply()
+        }
+
         setContent {
             val themePrefs = remember { getSharedPreferences("laddoo_theme_prefs", MODE_PRIVATE) }
             var currentTheme by remember {
                 mutableStateOf(LaddooThemeId.fromId(themePrefs.getString("theme_id", LaddooThemeId.MIDNIGHT_CYAN.id)))
             }
             var showSplash by remember { mutableStateOf(true) }
-            val lockPrefs = remember { getSharedPreferences("laddoo_lock_prefs", MODE_PRIVATE) }
-            val lockEnabled = remember { lockPrefs.getBoolean("pin_enabled", false) }
-            val savedPin = remember { lockPrefs.getString("pin_code", "1234") ?: "1234" }
-            var unlocked by remember { mutableStateOf(!lockEnabled) }
+            val retainedUnlockState = lastCustomNonConfigurationInstance as? Boolean
+            val unlockedValue = remember {
+                mutableStateOf(if (lockEnabled) retainedUnlockState == true else true)
+            }
+            unlockedState = unlockedValue
+            var unlocked by unlockedValue
 
             NovaTheme(themeId = currentTheme) {
                 when {
                     showSplash -> SplashScreen(onFinished = { showSplash = false })
-                    !unlocked -> AppLockScreen(correctPin = savedPin, onUnlocked = { unlocked = true })
+                    !unlocked -> AppLockScreen(
+                        verifyPin = { enteredPin -> pinStore.loadPin() == enteredPin },
+                        onUnlocked = { unlocked = true }
+                    )
                     else -> NovaMainScaffold(
                         currentTheme = currentTheme,
                         onThemeChange = { newTheme ->
@@ -290,6 +335,7 @@ private fun NovaMainScaffold(
                         hubRequestedUrl = "https://github.com/kumarranjeet7691-lang/my-laddoo-app/actions"
                         selectedTab = 1
                     },
+                    onLoadProviderKey = vm::loadProviderApiKey,
                     onSaveSettings = vm::saveSettings,
                     onTestConnection = vm::testConnection,
                     onAddMemory = vm::addMemory,

@@ -104,6 +104,7 @@ fun HealthScreen(
         prefs.edit()
             .putString("daily_date", todayKey)
             .putInt("steps_today", 0)
+            .putInt("steps_manual_bonus", 0)
             .putInt("water_glasses", 0)
             .putString("mood_today", "")
             .putStringSet("activity_done", emptySet())
@@ -111,7 +112,7 @@ fun HealthScreen(
     }
 
     var lastPeriodMillis by remember { mutableLongStateOf(prefs.getLong("last_period_ms", 0L)) }
-    var cycleLength by remember { mutableIntStateOf(prefs.getInt("cycle_length", 28)) }
+    var cycleLength by remember { mutableIntStateOf(prefs.getInt("cycle_length", 28).coerceIn(21, 40)) }
     var stepsToday by remember { mutableIntStateOf(prefs.getInt("steps_today", 0)) }
     var waterGlasses by remember { mutableIntStateOf(prefs.getInt("water_glasses", 0)) }
     var sleepHours by remember { mutableIntStateOf(prefs.getInt("sleep_hours", 7)) }
@@ -205,11 +206,14 @@ fun HealthScreen(
                         timeInMillis = lastPeriodMillis
                         add(Calendar.DAY_OF_YEAR, ((daysPassed / cycleLength) + 1) * cycleLength)
                     }
+                    // Rough estimate only: ovulation is often approximated around
+                    // 14 days before the next period, but real cycles vary.
+                    val estimatedOvulationDay = (cycleLength - 14).coerceIn(7, cycleLength - 3)
                     val phase = when {
-                        cycleDay in 1..5 -> "Period Phase"
-                        cycleDay in 6..12 -> "Follicular Phase"
-                        cycleDay in 13..16 -> "Ovulation Window (Est.)"
-                        else -> "Luteal Phase"
+                        cycleDay in 1..5 -> "Period Phase (Est.)"
+                        cycleDay in (estimatedOvulationDay - 1)..(estimatedOvulationDay + 1) -> "Ovulation Window (Est.)"
+                        cycleDay < estimatedOvulationDay - 1 -> "Follicular Phase (Est.)"
+                        else -> "Luteal Phase (Est.)"
                     }
 
                     Row(
@@ -230,6 +234,11 @@ fun HealthScreen(
                         "Last logged: ${dateFmt.format(Date(lastPeriodMillis))} • Cycle: $cycleLength days (estimate only)",
                         color = NovaTextSecondary,
                         fontSize = 11.sp
+                    )
+                    Text(
+                        "Cycle and ovulation dates are rough estimates, not contraception or medical advice.",
+                        color = NovaTextSecondary,
+                        fontSize = 9.sp
                     )
                 }
 
@@ -313,6 +322,11 @@ fun HealthScreen(
                         .clip(RoundedCornerShape(4.dp)),
                     color = NovaCyan,
                     trackColor = NovaSurfaceHigh
+                )
+                Text(
+                    "Live sensor count updates while the Health tab is open. Background step tracking is not enabled yet.",
+                    color = NovaTextSecondary,
+                    fontSize = 9.sp
                 )
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -566,6 +580,8 @@ fun HealthScreen(
                         onCheckedChange = { enabled ->
                             periodReminderOn = enabled
                             prefs.edit().putBoolean("period_reminder_enabled", enabled).apply()
+                            if (enabled) HealthReminderReceiver.schedulePeriodReminders(context)
+                            else HealthReminderReceiver.cancelPeriodReminders(context)
                         },
                         colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = NovaRose)
                     )
@@ -833,13 +849,13 @@ fun HealthScreen(
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Medication Reminders (${medList.size})", color = androidx.compose.material3.MaterialTheme.colorScheme.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text("General tracking only — follow your doctor's prescribed dosage.", color = NovaTextSecondary, fontSize = 10.sp)
+                Text("Medication List (${medList.size})", color = androidx.compose.material3.MaterialTheme.colorScheme.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("Saved notes only — no notification is scheduled. Follow your doctor's prescribed dosage.", color = NovaTextSecondary, fontSize = 10.sp)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     androidx.compose.material3.OutlinedTextField(
                         value = medInput,
                         onValueChange = { medInput = it },
-                        placeholder = { Text("e.g. Vitamin D • 9 AM", fontSize = 12.sp) },
+                        placeholder = { Text("e.g. Vitamin D • after breakfast", fontSize = 12.sp) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
