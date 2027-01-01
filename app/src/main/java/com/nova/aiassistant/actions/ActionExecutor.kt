@@ -382,12 +382,13 @@ class ActionExecutor(
     private fun adjustVolume(level: String): ActionResultBadge {
         val am = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val stream = AudioManager.STREAM_MUSIC
-        when (level.lowercase(Locale.getDefault())) {
+        when (level.lowercase(Locale.ROOT)) {
             "up" -> am.adjustStreamVolume(stream, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
             "down" -> am.adjustStreamVolume(stream, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
             "mute" -> am.setStreamVolume(stream, 0, AudioManager.FLAG_SHOW_UI)
             "max" -> am.setStreamVolume(stream, am.getStreamMaxVolume(stream), AudioManager.FLAG_SHOW_UI)
+            else -> return ActionResultBadge("Volume Not Changed", "Unsupported volume level", false)
         }
-        return ActionResultBadge("Volume Updated", level.uppercase(Locale.getDefault()), true)
+        return ActionResultBadge("Volume Updated", level.uppercase(Locale.ROOT), true)
     }
 }
