@@ -140,13 +140,16 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(item.displayName, color = NovaTextPrimary, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                             Text("Default: ${item.defaultModel}", color = NovaTextSecondary, fontSize = 11.sp)
                         }
-                        if (selected) {
-                            Text("Selected", color = NovaCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                        }
+                        Text(
+                            text = if (item.isFreeTier) "FREE TIER" else "BYOK / PAID",
+                            color = if (item.isFreeTier) NovaEmerald else NovaTextSecondary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                     Spacer(Modifier.height(6.dp))
                 }
