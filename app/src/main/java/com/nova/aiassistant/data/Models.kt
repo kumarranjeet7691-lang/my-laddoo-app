@@ -130,7 +130,7 @@ data class AppSettings(
 
 enum class AssistantStatus(val label: String) {
     READY("Ready • AI Mode"),
-    READY_ONLINE("Online • Smart Mode"),
+    READY_ONLINE("Offline tools ready • AI key needed"),
     LISTENING("Listening..."),
     THINKING("Thinking..."),
     SPEAKING("Speaking..."),
