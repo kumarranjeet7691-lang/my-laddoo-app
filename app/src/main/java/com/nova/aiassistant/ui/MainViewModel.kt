@@ -7,6 +7,7 @@ import com.nova.aiassistant.NovaApp
 import com.nova.aiassistant.actions.ActionExecutor
 import com.nova.aiassistant.ai.AiClient
 import com.nova.aiassistant.ai.OfflineStudyCoach
+import com.nova.aiassistant.ai.OfflineMathSolver
 import com.nova.aiassistant.ai.WebAnswer
 import com.nova.aiassistant.ai.WebSearchHelper
 import com.nova.aiassistant.data.ActionResultBadge
@@ -454,7 +455,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         val examPrefs = app.getSharedPreferences("laddoo_exam_prefs", android.content.Context.MODE_PRIVATE)
         val targetExam = examPrefs.getString("target_exam", "SSC CGL") ?: "SSC CGL"
         val offlineStudyResponse = OfflineStudyCoach.responseFor(raw, targetExam)
+        val offlineMathAnswer = OfflineMathSolver.solve(raw)
         return when {
+            offlineMathAnswer != null -> offlineMathAnswer
             offlineStudyResponse != null -> offlineStudyResponse
             lower.startsWith("remember ") || lower.startsWith("yaad rakhna ") || lower.startsWith("yaad rakh ") -> {
                 val fact = raw.replace(Regex("(?i)^(remember|yaad rakhna|yaad rakh)\\s+(that|ki)?\\s*"), "").trim()
@@ -481,23 +484,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 "Sensitive Skin Barrier Care (not medical diagnosis):\n1) Naye actives/fragranced products pause karo.\n2) Lukewarm water se gentle cleanser use karo.\n3) Simple fragrance-free barrier moisturizer lagao.\n4) Patch test zaroor karo; persistent redness/itching ke liye dermatologist se milo."
             !webSearchHelper.isSearchWorthy(raw) ->
                 "Main badhiya hoon$namePart! Tum batao, kya help chahiye?"
-            lower.matches(Regex("""^\s*-?\d+(\.\d+)?\s*[+\-*/x]\s*-?\d+(\.\d+)?\s*$""")) -> {
-                val m = Regex("""^\s*(-?\d+(?:\.\d+)?)\s*([+\-*/x])\s*(-?\d+(?:\.\d+)?)\s*$""").find(lower)
-                if (m != null) {
-                    val a = m.groupValues[1].toDoubleOrNull() ?: return null
-                    val op = m.groupValues[2]
-                    val b = m.groupValues[3].toDoubleOrNull() ?: return null
-                    val res = when (op) {
-                        "+" -> a + b
-                        "-" -> a - b
-                        "*", "x" -> a * b
-                        "/" -> if (b != 0.0) a / b else return "Zero se divide nahi kar sakte!"
-                        else -> return null
-                    }
-                    val formatted = if (res % 1.0 == 0.0) res.toLong().toString() else String.format(java.util.Locale.getDefault(), "%.2f", res)
-                    "Jawab hai: **$formatted**"
-                } else null
-            }
             else -> null
         }
     }
