@@ -10,7 +10,7 @@ class NovaPreferences(context: Context) {
     private val secureStore = SecureKeyStore(context)
 
     fun loadSettings(): AppSettings {
-        val provider = AiProvider.fromId(prefs.getString(KEY_PROVIDER, AiProvider.DEEPSEEK.id))
+        val provider = AiProvider.fromId(prefs.getString(KEY_PROVIDER, AiProvider.GEMINI.id))
         val storedKey = prefs.getString(KEY_API_KEY, "") ?: ""
         var plainKey = secureStore.decrypt(storedKey)
 
