@@ -5,47 +5,61 @@ enum class AiProvider(
     val displayName: String,
     val defaultModel: String,
     val defaultBaseUrl: String,
-    val keyHint: String
+    val keyHint: String,
+    val isFreeTier: Boolean = false
 ) {
-    DEEPSEEK(
-        id = "deepseek",
-        displayName = "DeepSeek AI",
-        defaultModel = "deepseek-chat",
-        defaultBaseUrl = "https://api.deepseek.com/v1",
-        keyHint = "sk-..."
-    ),
-    QWEN(
-        id = "qwen",
-        displayName = "Qwen (Alibaba)",
-        defaultModel = "qwen-plus",
-        defaultBaseUrl = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
-        keyHint = "sk-..."
-    ),
     GEMINI(
         id = "gemini",
         displayName = "Google Gemini",
         defaultModel = "gemini-2.5-flash",
         defaultBaseUrl = "https://generativelanguage.googleapis.com",
-        keyHint = "AIza..."
+        keyHint = "AIza...",
+        isFreeTier = true
     ),
     GROQ(
         id = "groq",
         displayName = "Groq (Ultra Fast)",
         defaultModel = "llama-3.3-70b-versatile",
         defaultBaseUrl = "https://api.groq.com/openai/v1",
-        keyHint = "gsk_..."
+        keyHint = "gsk_...",
+        isFreeTier = true
+    ),
+    OPENROUTER(
+        id = "openrouter",
+        displayName = "OpenRouter (Free Models)",
+        defaultModel = "meta-llama/llama-3.3-70b-instruct:free",
+        defaultBaseUrl = "https://openrouter.ai/api/v1",
+        keyHint = "sk-or-...",
+        isFreeTier = true
+    ),
+    DEEPSEEK(
+        id = "deepseek",
+        displayName = "DeepSeek AI",
+        defaultModel = "deepseek-chat",
+        defaultBaseUrl = "https://api.deepseek.com/v1",
+        keyHint = "sk-...",
+        isFreeTier = false
+    ),
+    QWEN(
+        id = "qwen",
+        displayName = "Qwen (Alibaba)",
+        defaultModel = "qwen-plus",
+        defaultBaseUrl = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+        keyHint = "sk-...",
+        isFreeTier = false
     ),
     OPENAI(
         id = "openai",
         displayName = "OpenAI / Custom",
         defaultModel = "gpt-4o-mini",
         defaultBaseUrl = "https://api.openai.com/v1",
-        keyHint = "sk-..."
+        keyHint = "sk-...",
+        isFreeTier = false
     );
 
     companion object {
         fun fromId(id: String?): AiProvider =
-            entries.firstOrNull { it.id == id } ?: DEEPSEEK
+            entries.firstOrNull { it.id == id } ?: GEMINI
     }
 }
 
