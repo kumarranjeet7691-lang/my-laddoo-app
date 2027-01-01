@@ -26,10 +26,24 @@ class NovaPreferences(context: Context) {
             }
         }
 
+        val storedModel = prefs.getString(KEY_MODEL, null)
+        // Existing installs may still have the retired Gemini 2.5 Flash model saved.
+        // Migrate only that known retired default; preserve user-selected custom models.
+        val model = if (
+            provider == AiProvider.GEMINI &&
+            (storedModel.isNullOrBlank() || storedModel == RETIRED_GEMINI_MODEL)
+        ) {
+            provider.defaultModel.also {
+                prefs.edit().putString(KEY_MODEL, it).apply()
+            }
+        } else {
+            storedModel ?: provider.defaultModel
+        }
+
         return AppSettings(
             provider = provider,
             apiKey = plainKey,
-            model = prefs.getString(KEY_MODEL, provider.defaultModel) ?: provider.defaultModel,
+            model = model,
             baseUrl = prefs.getString(KEY_BASE_URL, provider.defaultBaseUrl) ?: provider.defaultBaseUrl,
             voiceLocale = prefs.getString(KEY_VOICE_LOCALE, "en-IN") ?: "en-IN",
             autoSpeak = prefs.getBoolean(KEY_AUTO_SPEAK, true),
@@ -58,6 +72,7 @@ class NovaPreferences(context: Context) {
     }
 
     companion object {
+        private const val RETIRED_GEMINI_MODEL = "gemini-2.5-flash"
         private const val KEY_PROVIDER = "provider"
         private const val KEY_API_KEY = "api_key"
         private const val KEY_MODEL = "model"
