@@ -48,11 +48,13 @@ class SearchRelevanceRegressionTest {
     }
 
     @Test
-    fun capabilityMatrix_reportsVisionOnlyWhereSupported() {
-        assertTrue(ProviderCapabilityRegistry.forProvider(AiProvider.GEMINI).imageVision)
-        assertTrue(ProviderCapabilityRegistry.forProvider(AiProvider.OPENAI).imageVision)
-        assertFalse(ProviderCapabilityRegistry.forProvider(AiProvider.GROQ).imageVision)
-        assertFalse(ProviderCapabilityRegistry.forProvider(AiProvider.DEEPSEEK).imageVision)
-        assertFalse(ProviderCapabilityRegistry.forProvider(AiProvider.OPENROUTER).imageVision)
+    fun capabilityMatrix_reportsOnlyImplementedVisionPath() {
+        AiProvider.entries.forEach { provider ->
+            assertEquals(
+                "Vision must reflect the app's implemented client path for ${provider.displayName}",
+                provider == AiProvider.GEMINI,
+                ProviderCapabilityRegistry.forProvider(provider).imageVision
+            )
+        }
     }
 }
