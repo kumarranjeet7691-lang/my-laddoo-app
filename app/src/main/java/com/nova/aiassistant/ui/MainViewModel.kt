@@ -357,8 +357,23 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 "Good morning$namePart! Aaj ka din shandar ho — pehle paani piyo aur apna target set karo!"
             lower.contains("motivat") || lower.contains("haar") || lower.contains("tired") || lower.contains("thak") ->
                 "Thoda rest le lo$namePart, phir wapas shuru karo. Chhoti-chhoti daily mehnat hi bade sapne poora karti hai — main tumhare saath hoon!"
+            lower.startsWith("remember ") || lower.startsWith("yaad rakhna ") || lower.startsWith("yaad rakh ") -> {
+                val fact = raw.replace(Regex("(?i)^(remember|yaad rakhna|yaad rakh)\\s+(that|ki)?\\s*"), "").trim()
+                if (fact.isNotBlank()) {
+                    db.insertMemory(fact)
+                    refreshLocalLists()
+                    "Memory mein save kar diya: \"$fact\""
+                } else null
+            }
+            lower.contains("skin") || lower.contains("irritat") || lower.contains("redness") || lower.contains("itch") ->
+                "Sensitive Skin Barrier Care (not medical diagnosis):\n1) Naye actives/fragranced products pause karo.\n2) Lukewarm water se gentle cleanser use karo.\n3) Simple fragrance-free barrier moisturizer lagao.\n4) Naya product hamesha patch test karo. Agar redness/itching badhe toh dermatologist se milo."
+            lower.contains("nightly") || lower.contains("evening review") || lower.contains("aaj ka review") -> {
+                val hp = app.getSharedPreferences("laddoo_health_prefs", android.content.Context.MODE_PRIVATE)
+                val ep = app.getSharedPreferences("laddoo_exam_prefs", android.content.Context.MODE_PRIVATE)
+                "Nightly Review:\n• Study Streak: ${ep.getInt("streak", 0)} din\n• Study Timer Today: ${ep.getInt("pomo_minutes_today", 0)} min\n• Steps: ${hp.getInt("steps_today", 0)}\n• Water: ${hp.getInt("water_glasses", 0)}/8 glasses\n• Memories saved: ${_uiState.value.memories.size}"
+            }
             lower.contains("ssc") || lower.contains("upsc") || lower.contains("study plan") || lower.contains("padhai") ->
-                "Aaj ke liye smart plan: 1) Maths practice 45 min, 2) English vocab & reading 30 min, 3) Reasoning 25 min, 4) GS revision & newspaper 30 min. Exams tab mein Pomodoro timer & Quiz bhi ready hai!"
+                "SSC CGL 2027 (ASO CSS) Smart 4-Hour Plan:\n• 90m Quantitative Aptitude (Concept → Practice → PYQs)\n• 65m English Comprehension (Vocab + Reading + PYQs)\n• 40m Reasoning (Timed speed drill)\n• 30m General Awareness & Newspaper\n• 15m Typing Practice (27+ WPM)\n\nExams tab mein Pomodoro Timer, Flashcards & Mock Sprint ready hai!"
             lower.matches(Regex("""^\s*-?\d+(\.\d+)?\s*[+\-*/x]\s*-?\d+(\.\d+)?\s*$""")) -> {
                 val m = Regex("""^\s*(-?\d+(?:\.\d+)?)\s*([+\-*/x])\s*(-?\d+(?:\.\d+)?)\s*$""").find(lower)
                 if (m != null) {
