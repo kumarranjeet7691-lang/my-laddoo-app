@@ -12,8 +12,8 @@ android {
         applicationId = "com.nova.aiassistant"
         minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "14.0.0"
+        versionCode = 15
+        versionName = "15.0.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -72,4 +72,5 @@ dependencies {
     implementation("com.google.crypto.tink:tink-android:1.15.0")
 
     debugImplementation("androidx.compose.ui:ui-tooling")
+    testImplementation("junit:junit:4.13.2")
 }
