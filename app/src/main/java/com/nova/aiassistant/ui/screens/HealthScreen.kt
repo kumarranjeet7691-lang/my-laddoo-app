@@ -315,6 +315,11 @@ fun HealthScreen(
                     color = NovaCyan,
                     trackColor = NovaSurfaceHigh
                 )
+                Text(
+                    "Live sensor count updates while the Health tab is open. Background step tracking is not enabled yet.",
+                    color = NovaTextSecondary,
+                    fontSize = 9.sp
+                )
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     listOf(-500 to "-500", 500 to "+500", 1000 to "+1000").forEach { (delta, label) ->
