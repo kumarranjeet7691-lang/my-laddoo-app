@@ -1,6 +1,7 @@
 package com.nova.aiassistant.ui.screens
 
 import android.content.Context
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,6 +23,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Newspaper
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Refresh
@@ -29,14 +32,20 @@ import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +57,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nova.aiassistant.ai.ExamQuestionFetcher
+import com.nova.aiassistant.notifications.DailyNewsReceiver
 import com.nova.aiassistant.ui.theme.NovaAmber
 import com.nova.aiassistant.ui.theme.NovaBg
 import com.nova.aiassistant.ui.theme.NovaBorder
@@ -59,18 +70,11 @@ import com.nova.aiassistant.ui.theme.NovaSurfaceHigh
 import com.nova.aiassistant.ui.theme.NovaTextPrimary
 import com.nova.aiassistant.ui.theme.NovaTextSecondary
 import com.nova.aiassistant.ui.theme.NovaViolet
+import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
-
-private data class QuizQuestion(
-    val exam: String,
-    val question: String,
-    val options: List<String>,
-    val correctIndex: Int,
-    val explanation: String
-)
 
 private val motivationQuotes = listOf(
     "Aaj ka 1 ghanta tumhare sapno ki sarkari naukri ka ek step hai. Rukna mat!",
@@ -89,47 +93,18 @@ private val dailyChecklistItems = listOf(
     "Quant / Maths Practice (30 Qs)",
     "Reasoning Set (25 Qs)",
     "English Vocab + Grammar",
-    "GS / Current Affairs (Daily News)",
+    "GS / Current Affairs (Daily Newspaper)",
     "1 Mock Test / PYQ Section",
     "Night Revision (Notes)"
 )
 
-private val quizBank = listOf(
-    QuizQuestion(
-        exam = "SSC / UPSC",
-        question = "Bharat ke Samvidhan mein 'Fundamental Duties' kis Amendment se jodi gayi thi?",
-        options = listOf("42nd Amendment", "44th Amendment", "52nd Amendment", "86th Amendment"),
-        correctIndex = 0,
-        explanation = "42nd Constitutional Amendment Act, 1976 ne Swaran Singh Committee ki sifarish par Article 51A joda."
-    ),
-    QuizQuestion(
-        exam = "SSC CGL",
-        question = "Reserve Bank of India (RBI) ki sthapna kis varsh hui thi?",
-        options = listOf("1935", "1947", "1949", "1950"),
-        correctIndex = 0,
-        explanation = "RBI 1 April 1935 ko RBI Act 1934 ke tahat establish hua tha."
-    ),
-    QuizQuestion(
-        exam = "UPSC / GS",
-        question = "India ki sabse lambi nadi (length inside India) kaun si hai?",
-        options = listOf("Yamuna", "Ganga", "Godavari", "Brahmaputra"),
-        correctIndex = 1,
-        explanation = "Ganga Bharat mein lagbhag 2,525 km lambi hai."
-    ),
-    QuizQuestion(
-        exam = "SSC / Science",
-        question = "Vitamin C ki kami se kaun si bimari hoti hai?",
-        options = listOf("Rickets", "Scurvy", "Beriberi", "Night Blindness"),
-        correctIndex = 1,
-        explanation = "Vitamin C (Ascorbic acid) ki kami se Scurvy hoti hai."
-    ),
-    QuizQuestion(
-        exam = "UPSC / Polity",
-        question = "Rajya Sabha ka ex-officio Chairman kaun hota hai?",
-        options = listOf("President", "Prime Minister", "Vice President", "Lok Sabha Speaker"),
-        correctIndex = 2,
-        explanation = "Article 64 ke mutabik Bharat ka Vice President Rajya Sabha ka Chairman hota hai."
-    )
+private val dailyNewspapers = listOf(
+    "The Hindu" to "https://www.thehindu.com",
+    "Indian Express" to "https://indianexpress.com",
+    "Dainik Jagran" to "https://www.jagran.com",
+    "PIB News" to "https://pib.gov.in",
+    "Times of India" to "https://timesofindia.indiatimes.com",
+    "Hindustan Times" to "https://www.hindustantimes.com"
 )
 
 @Composable
@@ -139,7 +114,9 @@ fun ExamsScreen(
     onSpeakText: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val prefs = remember { context.getSharedPreferences("laddoo_exam_prefs", Context.MODE_PRIVATE) }
+    val fetcher = remember { ExamQuestionFetcher(context) }
     val todayKey = remember { SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date()) }
     val dayOfYear = remember { Calendar.getInstance().get(Calendar.DAY_OF_YEAR) }
 
@@ -147,6 +124,7 @@ fun ExamsScreen(
     var targetExam by remember { mutableStateOf(prefs.getString("target_exam", "SSC CGL") ?: "SSC CGL") }
     var streak by remember { mutableIntStateOf(prefs.getInt("streak", 0)) }
     var lastDoneDate by remember { mutableStateOf(prefs.getString("last_done_date", "") ?: "") }
+    var dailyNotifEnabled by remember { mutableStateOf(prefs.getBoolean("daily_notif_enabled", true)) }
 
     var checkedSet by remember {
         mutableStateOf(
@@ -159,9 +137,24 @@ fun ExamsScreen(
         )
     }
 
-    var quizIdx by remember { mutableIntStateOf(dayOfYear % quizBank.size) }
+    var quizList by remember { mutableStateOf(fetcher.loadAllQuestions()) }
+    var lastUpdatedLabel by remember { mutableStateOf(fetcher.lastUpdatedDate()) }
+    var isUpdatingQuiz by remember { mutableStateOf(false) }
+    var quizIdx by remember { mutableIntStateOf(0) }
     var selectedOption by remember { mutableIntStateOf(-1) }
-    val currentQuiz = quizBank[quizIdx]
+    val currentQuiz = quizList.getOrNull(quizIdx) ?: quizList.first()
+
+    // Automatically fetch fresh questions once a day when Exams tab opens
+    LaunchedEffect(Unit) {
+        if (fetcher.needsDailyRefresh()) {
+            isUpdatingQuiz = true
+            fetcher.fetchFreshQuestions().onSuccess { updated ->
+                quizList = updated
+                lastUpdatedLabel = fetcher.lastUpdatedDate()
+            }
+            isUpdatingQuiz = false
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -182,7 +175,7 @@ fun ExamsScreen(
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text("Govt Exam Hub", color = NovaTextPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
-                    Text("SSC CGL • UPSC • RRB • Banking", color = NovaTextSecondary, fontSize = 11.sp)
+                    Text("Daily News • SSC/UPSC PYQ • Alerts", color = NovaTextSecondary, fontSize = 11.sp)
                 }
             }
             Row(
@@ -270,6 +263,217 @@ fun ExamsScreen(
                 }
             }
 
+            // Daily Newspaper Alert & Notifications Card
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(NovaSurface)
+                    .border(1.dp, NovaBorder, RoundedCornerShape(18.dp))
+                    .padding(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Rounded.NotificationsActive, contentDescription = null, tint = NovaAmber, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Column {
+                            Text("Daily News & SSC Alert (7:00 AM)", color = NovaTextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            Text("Roz subah newspaper & naye questions ka notification", color = NovaTextSecondary, fontSize = 11.sp)
+                        }
+                    }
+                    Switch(
+                        checked = dailyNotifEnabled,
+                        onCheckedChange = { enabled ->
+                            dailyNotifEnabled = enabled
+                            prefs.edit().putBoolean("daily_notif_enabled", enabled).apply()
+                            if (enabled) {
+                                DailyNewsReceiver.scheduleDailyReminder(context, 7, 0)
+                                Toast.makeText(context, "Daily 7:00 AM notification ON!", Toast.LENGTH_SHORT).show()
+                            } else {
+                                DailyNewsReceiver.cancelDailyReminder(context)
+                                Toast.makeText(context, "Daily notification OFF", Toast.LENGTH_SHORT).show()
+                            }
+                        },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = NovaCyan)
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = { DailyNewsReceiver.showDailyNotification(context) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Test Notification Abhi Bhejo", color = NovaCyan, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            // Daily Newspapers (opens inside My Laddoo's AI Hub!)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(NovaSurface)
+                    .border(1.dp, NovaBorder, RoundedCornerShape(18.dp))
+                    .padding(14.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Icons.Rounded.Newspaper, contentDescription = null, tint = NovaCyan, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Daily Newspapers (App ke andar hi)", color = NovaCyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(10.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    dailyNewspapers.chunked(2).forEach { pair ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            pair.forEach { (label, url) ->
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(NovaSurfaceHigh)
+                                        .border(1.dp, NovaBorder, RoundedCornerShape(12.dp))
+                                        .clickable { onOpenInHub(url) }
+                                        .padding(horizontal = 12.dp, vertical = 11.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(label, color = NovaTextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                    Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, tint = NovaCyan, modifier = Modifier.size(15.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Auto-Updating SSC / PYQ Quiz Bank
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(NovaSurface)
+                    .border(1.dp, NovaBorder, RoundedCornerShape(18.dp))
+                    .padding(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            "SSC & GK Quiz (${quizIdx + 1}/${quizList.size})",
+                            color = NovaCyan,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            "${currentQuiz.exam} • $lastUpdatedLabel",
+                            color = NovaTextSecondary,
+                            fontSize = 11.sp
+                        )
+                    }
+                    if (isUpdatingQuiz) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), color = NovaCyan, strokeWidth = 2.dp)
+                    } else {
+                        Text(
+                            text = "Update ↻",
+                            color = NovaEmerald,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(NovaEmerald.copy(alpha = 0.14f))
+                                .clickable {
+                                    scope.launch {
+                                        isUpdatingQuiz = true
+                                        fetcher.fetchFreshQuestions()
+                                            .onSuccess { updated ->
+                                                quizList = updated
+                                                lastUpdatedLabel = fetcher.lastUpdatedDate()
+                                                quizIdx = 0
+                                                selectedOption = -1
+                                                Toast.makeText(context, "Naye questions update ho gaye (${updated.size})!", Toast.LENGTH_SHORT).show()
+                                            }
+                                            .onFailure {
+                                                Toast.makeText(context, "Internet check karo — PYQ bank ready hai!", Toast.LENGTH_SHORT).show()
+                                            }
+                                        isUpdatingQuiz = false
+                                    }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Text(currentQuiz.question, color = NovaTextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(10.dp))
+                currentQuiz.options.forEachIndexed { idx, opt ->
+                    val isPicked = selectedOption == idx
+                    val isRight = idx == currentQuiz.correctIndex
+                    val bg = when {
+                        selectedOption == -1 -> NovaSurfaceHigh
+                        isRight -> NovaEmerald.copy(alpha = 0.2f)
+                        isPicked -> NovaRose.copy(alpha = 0.2f)
+                        else -> NovaSurfaceHigh
+                    }
+                    val borderCol = when {
+                        selectedOption == -1 -> NovaBorder
+                        isRight -> NovaEmerald
+                        isPicked -> NovaRose
+                        else -> NovaBorder
+                    }
+                    Text(
+                        text = opt,
+                        color = NovaTextPrimary,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 3.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(bg)
+                            .border(1.dp, borderCol, RoundedCornerShape(10.dp))
+                            .clickable(enabled = selectedOption == -1) { selectedOption = idx }
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                    )
+                }
+                if (selectedOption != -1) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = if (selectedOption == currentQuiz.correctIndex) "Sahi jawab! ${currentQuiz.explanation}"
+                        else "Galat! ${currentQuiz.explanation}",
+                        color = if (selectedOption == currentQuiz.correctIndex) NovaEmerald else NovaAmber,
+                        fontSize = 12.sp
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = "← Prev",
+                        color = NovaTextSecondary,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.clickable {
+                            quizIdx = if (quizIdx > 0) quizIdx - 1 else quizList.lastIndex
+                            selectedOption = -1
+                        }.padding(4.dp)
+                    )
+                    Text(
+                        text = "Next Question →",
+                        color = NovaViolet,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable {
+                            quizIdx = (quizIdx + 1) % quizList.size
+                            selectedOption = -1
+                        }.padding(4.dp)
+                    )
+                }
+            }
+
             // Target Exam Selector
             Column(
                 modifier = Modifier
@@ -311,13 +515,13 @@ fun ExamsScreen(
                     StudyActionButton("Current Affairs", Modifier.weight(1f)) {
                         onAskChat("$targetExam latest current affairs India")
                     }
-                    StudyActionButton("GK Tricks", Modifier.weight(1f)) {
-                        onAskChat("$targetExam important static GK tricks batao")
+                    StudyActionButton("PYQ Tricks", Modifier.weight(1f)) {
+                        onAskChat("$targetExam previous year GK important questions")
                     }
                 }
             }
 
-            // Quick In-App Portals (NEVER opens external browser!)
+            // Official Exam Portals (App ke andar hi)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -332,7 +536,7 @@ fun ExamsScreen(
                     "SSC Official" to "https://ssc.gov.in",
                     "UPSC Official" to "https://upsc.gov.in",
                     "Sarkari Result" to "https://www.sarkariresult.com",
-                    "PIB News" to "https://pib.gov.in"
+                    "Testbook" to "https://testbook.com"
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     portals.chunked(2).forEach { pair ->
@@ -350,80 +554,11 @@ fun ExamsScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(label, color = NovaTextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                                    Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, tint = NovaCyan, modifier = Modifier.size(16.dp))
+                                    Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, tint = NovaCyan, modifier = Modifier.size(15.dp))
                                 }
                             }
                         }
                     }
-                }
-            }
-
-            // Mini Daily Quiz
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(NovaSurface)
-                    .border(1.dp, NovaBorder, RoundedCornerShape(18.dp))
-                    .padding(14.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Daily Quiz • ${currentQuiz.exam}", color = NovaCyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                    Text(
-                        text = "Next →",
-                        color = NovaViolet,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.clickable {
-                            quizIdx = (quizIdx + 1) % quizBank.size
-                            selectedOption = -1
-                        }
-                    )
-                }
-                Spacer(Modifier.height(8.dp))
-                Text(currentQuiz.question, color = NovaTextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
-                Spacer(Modifier.height(10.dp))
-                currentQuiz.options.forEachIndexed { idx, opt ->
-                    val isPicked = selectedOption == idx
-                    val isRight = idx == currentQuiz.correctIndex
-                    val bg = when {
-                        selectedOption == -1 -> NovaSurfaceHigh
-                        isRight -> NovaEmerald.copy(alpha = 0.2f)
-                        isPicked -> NovaRose.copy(alpha = 0.2f)
-                        else -> NovaSurfaceHigh
-                    }
-                    val borderCol = when {
-                        selectedOption == -1 -> NovaBorder
-                        isRight -> NovaEmerald
-                        isPicked -> NovaRose
-                        else -> NovaBorder
-                    }
-                    Text(
-                        text = opt,
-                        color = NovaTextPrimary,
-                        fontSize = 13.sp,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 3.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(bg)
-                            .border(1.dp, borderCol, RoundedCornerShape(10.dp))
-                            .clickable(enabled = selectedOption == -1) { selectedOption = idx }
-                            .padding(horizontal = 12.dp, vertical = 10.dp)
-                    )
-                }
-                if (selectedOption != -1) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(
-                        text = if (selectedOption == currentQuiz.correctIndex) "Sahi jawab! ${currentQuiz.explanation}"
-                        else "Galat! ${currentQuiz.explanation}",
-                        color = if (selectedOption == currentQuiz.correctIndex) NovaEmerald else NovaAmber,
-                        fontSize = 12.sp
-                    )
                 }
             }
 
