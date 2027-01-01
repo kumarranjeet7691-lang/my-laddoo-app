@@ -123,7 +123,7 @@ data class AppSettings(
     val model: String = AiProvider.GEMINI.defaultModel,
     val baseUrl: String = AiProvider.GEMINI.defaultBaseUrl,
     val voiceLocale: String = "en-IN",
-    val autoSpeak: Boolean = true,
+    val autoSpeak: Boolean = false,
     val userName: String = "",
     val customInstructions: String = "Reply naturally in Hinglish unless I ask in pure Hindi or English. Be sharp, helpful, and concise."
 )
