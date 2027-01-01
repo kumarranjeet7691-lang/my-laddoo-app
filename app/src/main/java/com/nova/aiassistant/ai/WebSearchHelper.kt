@@ -6,36 +6,91 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.net.URLEncoder
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 data class WebAnswer(
     val title: String,
     val summary: String,
     val source: String,
-    val url: String
+    val url: String,
+    val retrievedAt: String = SimpleDateFormat("d MMM yyyy, hh:mm a", Locale.getDefault()).format(Date())
 )
 
 /**
- * Free, no-API-key online lookup using DuckDuckGo Instant Answer + Wikipedia API.
- * Ensures My Laddoo can answer & search online even before the user enters an AI API key.
+ * Smart online lookup with:
+ * 1) Conversational intent guard (NEVER calls Wikipedia for greetings/small talk like "hello kya hal chal")
+ * 2) Strict relevance verification (rejects unrelated articles like Asha Bhosle songs for unrelated input!)
+ * 3) Real clickable source URLs and retrieval timestamps (zero fake citations).
  */
 class WebSearchHelper {
     private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(15, TimeUnit.SECONDS)
-        .readTimeout(20, TimeUnit.SECONDS)
+        .connectTimeout(12, TimeUnit.SECONDS)
+        .readTimeout(18, TimeUnit.SECONDS)
         .build()
 
-    suspend fun lookup(rawQuery: String): WebAnswer? = withContext(Dispatchers.IO) {
-        val query = cleanQuery(rawQuery)
-        if (query.isBlank()) return@withContext null
+    private val conversationalStopwords = setOf(
+        "hi", "hii", "hiii", "hello", "helo", "hey", "namaste", "hlo", "good", "morning",
+        "evening", "night", "afternoon", "kya", "haal", "hal", "chal", "kaise", "kaisa",
+        "kaisi", "ho", "hai", "hain", "hoon", "hu", "tum", "aap", "main", "mera", "meri",
+        "mere", "theek", "thik", "badhiya", "badiya", "mast", "bhai", "dost", "yaar", "bro",
+        "thanks", "thank", "you", "shukriya", "ok", "okay", "bye", "haan", "ha", "nahi", "na",
+        "sun", "suno", "bata", "batao", "kar", "karo", "kr", "kro", "raha", "rahi", "rahe"
+    )
 
-        // 1. Try DuckDuckGo Instant Answer API first
-        runCatching { queryDuckDuckGo(query) }.getOrNull()?.let { return@withContext it }
+    /**
+     * Returns true ONLY if the input contains substantive informational topic keywords
+     * worth querying on the web. Prevents greeting -> Wikipedia garbage results!
+     */
+    fun isSearchWorthy(rawInput: String): Boolean {
+        val tokens = tokenize(rawInput)
+        if (tokens.isEmpty()) return false
+        val meaningful = tokens.filterNot { it in conversationalStopwords || it.length <= 1 }
+        return meaningful.isNotEmpty()
+    }
 
-        // 2. Fallback to Wikipedia Search + Summary API
-        runCatching { queryWikipedia(query) }.getOrNull()?.let { return@withContext it }
+    suspend fun lookup(rawQuery: String, forceSearch: Boolean = false): WebAnswer? =
+        withContext(Dispatchers.IO) {
+            if (!forceSearch && !isSearchWorthy(rawQuery)) return@withContext null
+            val query = cleanQuery(rawQuery)
+            if (query.isBlank()) return@withContext null
 
-        null
+            val meaningfulTokens = tokenize(query)
+                .filterNot { it in conversationalStopwords || it.length <= 2 }
+                .ifEmpty { tokenize(query).filter { it.length > 1 } }
+
+            // 1. DuckDuckGo Instant Answer API
+            runCatching { queryDuckDuckGo(query) }.getOrNull()
+                ?.takeIf { isRelevant(it, meaningfulTokens) }
+                ?.let { return@withContext it }
+
+            // 2. Wikipedia Search + Summary API (with strict relevance validation!)
+            runCatching { queryWikipedia(query, meaningfulTokens) }.getOrNull()
+                ?.takeIf { isRelevant(it, meaningfulTokens) }
+                ?.let { return@withContext it }
+
+            null
+        }
+
+    private fun tokenize(text: String): List<String> =
+        text.lowercase(Locale.getDefault())
+            .replace(Regex("""[^\p{L}\p{N}\s]"""), " ")
+            .split(Regex("""\s+"""))
+            .filter { it.isNotBlank() }
+
+    /**
+     * Rejects unrelated Wikipedia/DDG results (fixes root cause of "hello kya hal chal" -> "Asha Bhosle").
+     */
+    private fun isRelevant(answer: WebAnswer, queryTokens: List<String>): Boolean {
+        if (queryTokens.isEmpty()) return false
+        val haystack = (answer.title + " " + answer.summary).lowercase(Locale.getDefault())
+        val matched = queryTokens.count { token ->
+            Regex("""\b${Regex.escape(token)}""").containsMatchIn(haystack)
+        }
+        val required = if (queryTokens.size == 1) 1 else ((queryTokens.size + 1) / 2).coerceAtLeast(1)
+        return matched >= required
     }
 
     private fun cleanQuery(raw: String): String {
@@ -97,7 +152,8 @@ class WebSearchHelper {
         }
     }
 
-    private fun queryWikipedia(query: String): WebAnswer? {
+    private fun queryWikipedia(query: String, meaningfulTokens: List<String>): WebAnswer? {
+        if (meaningfulTokens.isEmpty()) return null
         val encoded = URLEncoder.encode(query, "UTF-8")
         val searchUrl =
             "https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch=$encoded&format=json&srlimit=1"

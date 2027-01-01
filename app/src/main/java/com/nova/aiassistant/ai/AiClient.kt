@@ -1,11 +1,13 @@
 package com.nova.aiassistant.ai
 
+import com.nova.aiassistant.data.AiMode
 import com.nova.aiassistant.data.AiProvider
 import com.nova.aiassistant.data.AppSettings
 import com.nova.aiassistant.data.ChatMessage
 import com.nova.aiassistant.data.MemoryFact
 import com.nova.aiassistant.data.MessageRole
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -13,6 +15,7 @@ import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -20,9 +23,9 @@ import java.util.concurrent.TimeUnit
 
 class AiClient {
     private val httpClient = OkHttpClient.Builder()
-        .connectTimeout(25, TimeUnit.SECONDS)
+        .connectTimeout(20, TimeUnit.SECONDS)
         .readTimeout(60, TimeUnit.SECONDS)
-        .writeTimeout(25, TimeUnit.SECONDS)
+        .writeTimeout(20, TimeUnit.SECONDS)
         .build()
 
     private val jsonMediaType = "application/json; charset=utf-8".toMediaType()
@@ -31,7 +34,9 @@ class AiClient {
         settings: AppSettings,
         history: List<ChatMessage>,
         memories: List<MemoryFact>,
-        userMessage: String
+        userMessage: String,
+        mode: AiMode = AiMode.SMART,
+        webContext: WebAnswer? = null
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val apiKey = settings.apiKey.trim()
@@ -39,17 +44,54 @@ class AiClient {
                 "API key set nahi hai. Settings tab mein apni ${settings.provider.displayName} API key daalo."
             }
 
-            val systemPrompt = buildSystemPrompt(settings, memories)
-            val recentHistory = history
-                .filter { it.role != MessageRole.SYSTEM }
+            // FIX ROOT CAUSE: never duplicate the current userMessage if it is already at the tail of history!
+            val cleanHistory = history
+                .filter { it.role != MessageRole.SYSTEM && it.text.isNotBlank() }
+                .let { list ->
+                    if (list.isNotEmpty() && list.last().role == MessageRole.USER && list.last().text.trim() == userMessage.trim()) {
+                        list.dropLast(1)
+                    } else list
+                }
                 .takeLast(14)
 
-            when (settings.provider) {
-                AiProvider.GEMINI -> callGemini(settings, systemPrompt, recentHistory, userMessage)
-                AiProvider.DEEPSEEK, AiProvider.QWEN, AiProvider.GROQ, AiProvider.OPENAI ->
-                    callOpenAiCompatible(settings, systemPrompt, recentHistory, userMessage)
+            val systemPrompt = buildSystemPrompt(settings, memories, mode, webContext)
+            val temp = when (mode) {
+                AiMode.THINKING -> 0.25
+                AiMode.DEEP_RESEARCH -> 0.35
+                AiMode.WEB_SEARCH -> 0.3
+                AiMode.SMART -> 0.65
+            }
+            val maxTokens = when (mode) {
+                AiMode.DEEP_RESEARCH, AiMode.THINKING -> 1800
+                else -> 1024
+            }
+
+            executeWithRetry {
+                when (settings.provider) {
+                    AiProvider.GEMINI -> callGemini(settings, systemPrompt, cleanHistory, userMessage, temp, maxTokens)
+                    AiProvider.DEEPSEEK, AiProvider.QWEN, AiProvider.GROQ, AiProvider.OPENAI ->
+                        callOpenAiCompatible(settings, systemPrompt, cleanHistory, userMessage, temp, maxTokens)
+                }
             }
         }
+    }
+
+    private suspend fun <T> executeWithRetry(block: () -> T): T {
+        var lastError: Throwable? = null
+        repeat(2) { attempt ->
+            try {
+                return block()
+            } catch (e: IOException) {
+                lastError = e
+                if (attempt == 0) delay(900)
+            } catch (e: IllegalStateException) {
+                val msg = e.message.orEmpty()
+                val transient = msg.contains("429") || msg.contains("502") || msg.contains("503") || msg.contains("504")
+                lastError = e
+                if (transient && attempt == 0) delay(1200) else throw e
+            }
+        }
+        throw lastError ?: IllegalStateException("Request failed.")
     }
 
     suspend fun testConnection(settings: AppSettings): Result<String> =
@@ -57,7 +99,8 @@ class AiClient {
             settings = settings,
             history = emptyList(),
             memories = emptyList(),
-            userMessage = "Reply with only: Connected OK"
+            userMessage = "Reply with only: Connected OK",
+            mode = AiMode.SMART
         )
 
     suspend fun solveImageWithGemini(
@@ -116,53 +159,74 @@ class AiClient {
         }
     }
 
-    private fun buildSystemPrompt(settings: AppSettings, memories: List<MemoryFact>): String {
+    private fun buildSystemPrompt(
+        settings: AppSettings,
+        memories: List<MemoryFact>,
+        mode: AiMode,
+        webContext: WebAnswer?
+    ): String {
         val now = SimpleDateFormat("EEEE, d MMM yyyy, hh:mm a", Locale.getDefault()).format(Date())
         val memoryBlock = if (memories.isEmpty()) {
             "No saved personal memories yet."
         } else {
             memories.joinToString("\n") { "- ${it.fact}" }
         }
-        val nameLine = if (settings.userName.isNotBlank()) {
-            "The user's name is ${settings.userName}."
+        val nameLine = if (settings.userName.isNotBlank()) "The user's name is ${settings.userName}." else ""
+
+        val modeDirective = when (mode) {
+            AiMode.SMART -> "Mode: SMART. Answer directly, naturally, and concisely in the user's language (Hindi/English/Hinglish)."
+            AiMode.THINKING -> "Mode: THINKING. Reason carefully step-by-step before giving a clear final conclusion. Verify math and logic carefully."
+            AiMode.WEB_SEARCH -> "Mode: WEB SEARCH. Ground factual claims strictly in the retrieved web context below. Clearly distinguish retrieved facts from your explanation. Never invent URLs."
+            AiMode.DEEP_RESEARCH -> "Mode: DEEP RESEARCH. Break the question into structured sections: Summary, Key Findings, Analysis/Comparison, Caveats/Limitations, and Next Steps. Cite only provided sources."
+        }
+
+        val webBlock = if (webContext != null) {
+            """
+            Retrieved Live Web Context (retrieved ${webContext.retrievedAt}):
+            - Source: ${webContext.source}
+            - Title: ${webContext.title}
+            - URL: ${webContext.url}
+            - Summary: ${webContext.summary}
+            """.trimIndent()
         } else {
-            ""
+            "No external web context retrieved for this message."
         }
 
         return """
-            You are My Laddoo, an independent autonomous personal AI agent & life operating system on the user's Android phone.
-            Core goals & rules:
-            - Primary exam target awareness: SSC CGL 2027 (ASO in CSS). Give structured, realistic study plans (Concept -> Lecture -> Practice -> PYQs -> Revision).
-            - Sensitive skin safety: prioritize gentle, fragrance-free barrier protection, patch testing, and advise seeing a dermatologist if symptoms persist. Never diagnose or prescribe medications.
-            - Never fabricate health records, completed tasks, or previous-year exam questions.
-            Current date and time: $now.
+            You are My Laddoo, an independent, intelligent personal AI assistant living on the user's Android phone.
+            $modeDirective
+            Core safety & honesty rules:
+            - Primary exam awareness: SSC CGL 2027 (ASO in CSS).
+            - Sensitive skin safety: prioritize gentle, fragrance-free barrier protection, patch testing, and dermatologist advice when persistent. Never diagnose or prescribe.
+            - Never fabricate health records, completed tasks, citations, or official previous-year exam questions.
+            - Preserve conversation context across follow-up questions (e.g., pronouns like "iska", "usko", "that").
+            - Current date and time: $now.
             $nameLine
             Personal style instructions: ${settings.customInstructions}
 
             Known facts about the user (personal memory):
             $memoryBlock
 
+            $webBlock
+
             IMPORTANT PHONE ACTION SYSTEM:
-            When the user asks you to perform a device action, reply briefly and naturally, AND append exactly one action tag on a new line using this exact format:
+            When the user genuinely asks to perform a device action, reply naturally AND append one action tag on a new line:
             [[ACTION:{"type":"...","...":"..."}]]
-
-            Supported action JSON schemas:
-            - Torch on/off: {"type":"torch","state":"on"} or {"type":"torch","state":"off"}
-            - Open installed app: {"type":"open_app","app":"youtube"}
-            - Open dialer / call number: {"type":"dial","number":"9876543210"}
-            - Send SMS: {"type":"sms","number":"9876543210","message":"Hello"}
-            - Send WhatsApp message: {"type":"whatsapp","number":"919876543210","message":"Hi"}
-            - Set alarm: {"type":"alarm","hour":7,"minute":30,"label":"Morning Wakeup"} (24-hour format)
-            - Set timer: {"type":"timer","seconds":300,"label":"Tea timer"}
-            - Web search: {"type":"search","query":"weather in Delhi"}
-            - Open URL: {"type":"open_url","url":"https://example.com"}
-            - Open Maps navigation: {"type":"maps","query":"nearest hospital"}
-            - Volume control: {"type":"volume","level":"up"} or "down" or "mute" or "max"
-            - Save a note/todo: {"type":"add_note","title":"Grocery","content":"Milk, bread, eggs"}
-            - Remember a personal fact: {"type":"remember","fact":"User loves dark coffee"}
-
-            Only include [[ACTION:...]] when the user genuinely wants that device action executed.
-            Do not wrap the [[ACTION:...]] tag in markdown code blocks.
+            Supported types:
+            - {"type":"torch","state":"on"|"off"}
+            - {"type":"open_app","app":"youtube"}
+            - {"type":"dial","number":"9876543210"}
+            - {"type":"sms","number":"9876543210","message":"Hello"}
+            - {"type":"whatsapp","number":"919876543210","message":"Hi"}
+            - {"type":"alarm","hour":7,"minute":30,"label":"Wakeup"}
+            - {"type":"timer","seconds":300,"label":"Timer"}
+            - {"type":"search","query":"..."}
+            - {"type":"open_url","url":"https://..."}
+            - {"type":"maps","query":"..."}
+            - {"type":"volume","level":"up"|"down"|"mute"|"max"}
+            - {"type":"add_note","title":"...","content":"..."}
+            - {"type":"remember","fact":"..."}
+            Only include [[ACTION:...]] when explicitly requested. Never wrap it in code blocks.
         """.trimIndent()
     }
 
@@ -170,7 +234,9 @@ class AiClient {
         settings: AppSettings,
         systemPrompt: String,
         history: List<ChatMessage>,
-        userMessage: String
+        userMessage: String,
+        temperature: Double,
+        maxTokens: Int
     ): String {
         val base = settings.baseUrl.trimEnd('/')
         val model = settings.model.trim().ifEmpty { AiProvider.GEMINI.defaultModel }
@@ -194,18 +260,12 @@ class AiClient {
         )
 
         val payload = JSONObject().apply {
-            put(
-                "systemInstruction",
-                JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt)))
-            )
+            put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", systemPrompt))))
             put("contents", contents)
-            put(
-                "generationConfig",
-                JSONObject().apply {
-                    put("temperature", 0.7)
-                    put("maxOutputTokens", 1024)
-                }
-            )
+            put("generationConfig", JSONObject().apply {
+                put("temperature", temperature)
+                put("maxOutputTokens", maxTokens)
+            })
         }
 
         val request = Request.Builder()
@@ -219,16 +279,17 @@ class AiClient {
                 val errMsg = runCatching {
                     JSONObject(bodyStr).getJSONObject("error").getString("message")
                 }.getOrDefault("HTTP ${response.code}")
-                throw IllegalStateException("Gemini error: $errMsg")
+                throw IllegalStateException("Gemini error (${response.code}): $errMsg")
             }
 
             val json = JSONObject(bodyStr)
-            val candidates = json.optJSONArray("candidates")
-                ?: throw IllegalStateException("Gemini se koi response nahi aaya.")
-            val first = candidates.optJSONObject(0)
-                ?: throw IllegalStateException("Empty response from Gemini.")
-            val parts = first.optJSONObject("content")?.optJSONArray("parts")
-            val text = parts?.optJSONObject(0)?.optString("text").orEmpty()
+            val text = json.optJSONArray("candidates")
+                ?.optJSONObject(0)
+                ?.optJSONObject("content")
+                ?.optJSONArray("parts")
+                ?.optJSONObject(0)
+                ?.optString("text")
+                .orEmpty()
             if (text.isBlank()) throw IllegalStateException("Gemini response blank tha.")
             return text.trim()
         }
@@ -238,40 +299,35 @@ class AiClient {
         settings: AppSettings,
         systemPrompt: String,
         history: List<ChatMessage>,
-        userMessage: String
+        userMessage: String,
+        temperature: Double,
+        maxTokens: Int
     ): String {
         val base = settings.baseUrl.trimEnd('/')
         val model = settings.model.trim().ifEmpty { settings.provider.defaultModel }
         val url = "$base/chat/completions"
 
-        val messages = JSONArray()
-        messages.put(
-            JSONObject().apply {
-                put("role", "system")
-                put("content", systemPrompt)
-            }
-        )
+        val messages = JSONArray().put(JSONObject().apply {
+            put("role", "system")
+            put("content", systemPrompt)
+        })
         for (msg in history) {
             val role = if (msg.role == MessageRole.USER) "user" else "assistant"
-            messages.put(
-                JSONObject().apply {
-                    put("role", role)
-                    put("content", msg.text)
-                }
-            )
+            messages.put(JSONObject().apply {
+                put("role", role)
+                put("content", msg.text)
+            })
         }
-        messages.put(
-            JSONObject().apply {
-                put("role", "user")
-                put("content", userMessage)
-            }
-        )
+        messages.put(JSONObject().apply {
+            put("role", "user")
+            put("content", userMessage)
+        })
 
         val payload = JSONObject().apply {
             put("model", model)
             put("messages", messages)
-            put("temperature", 0.7)
-            put("max_tokens", 1024)
+            put("temperature", temperature)
+            put("max_tokens", maxTokens)
         }
 
         val request = Request.Builder()
@@ -286,13 +342,12 @@ class AiClient {
                 val errMsg = runCatching {
                     JSONObject(bodyStr).getJSONObject("error").getString("message")
                 }.getOrDefault("HTTP ${response.code}")
-                throw IllegalStateException("${settings.provider.displayName} error: $errMsg")
+                throw IllegalStateException("${settings.provider.displayName} error (${response.code}): $errMsg")
             }
 
-            val json = JSONObject(bodyStr)
-            val choices = json.optJSONArray("choices")
-                ?: throw IllegalStateException("API se koi response nahi aaya.")
-            val text = choices.optJSONObject(0)
+            val text = JSONObject(bodyStr)
+                .optJSONArray("choices")
+                ?.optJSONObject(0)
                 ?.optJSONObject("message")
                 ?.optString("content")
                 .orEmpty()
