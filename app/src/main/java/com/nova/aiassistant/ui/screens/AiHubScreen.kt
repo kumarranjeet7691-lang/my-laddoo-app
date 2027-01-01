@@ -29,6 +29,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -64,6 +65,7 @@ data class AiHubPortal(
 )
 
 val defaultAiHubPortals = listOf(
+    AiHubPortal("google_login", "Google Login", "https://accounts.google.com"),
     AiHubPortal("chatgpt", "ChatGPT", "https://chatgpt.com"),
     AiHubPortal("gemini", "Gemini", "https://gemini.google.com"),
     AiHubPortal("claude", "Claude", "https://claude.ai"),
@@ -80,7 +82,8 @@ fun AiHubScreen(
     requestedUrl: String?,
     onRequestedUrlConsumed: () -> Unit
 ) {
-    var selectedPortal by remember { mutableStateOf(defaultAiHubPortals.first()) }
+    var selectedPortal by remember { mutableStateOf(defaultAiHubPortals[1]) }
+    var showLoginTip by remember { mutableStateOf(true) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
     var progress by remember { mutableIntStateOf(0) }
     var isLoading by remember { mutableStateOf(false) }
@@ -188,6 +191,32 @@ fun AiHubScreen(
                             webViewRef?.loadUrl(portal.url)
                         }
                         .padding(horizontal = 14.dp, vertical = 7.dp)
+                )
+            }
+        }
+
+        if (showLoginTip) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(NovaSurfaceHigh)
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = "Tip: Pehle 'Google Login' me sign in karo — phir har model par 1-tap 'Continue with Google'. (Google WebView block kare to free API key Chat/Settings me daalo.)",
+                    color = NovaTextSecondary,
+                    fontSize = 11.sp,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                )
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Hide tip",
+                    tint = NovaTextSecondary,
+                    modifier = Modifier
+                        .size(16.dp)
+                        .clickable { showLoginTip = false }
                 )
             }
         }
