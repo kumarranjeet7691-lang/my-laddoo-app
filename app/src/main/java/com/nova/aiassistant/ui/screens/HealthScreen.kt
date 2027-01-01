@@ -1,6 +1,19 @@
 package com.nova.aiassistant.ui.screens
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.DisposableEffect
+import androidx.core.content.ContextCompat
+import com.nova.aiassistant.health.StepSensorManager
+import com.nova.aiassistant.notifications.HealthReminderReceiver
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -105,6 +118,33 @@ fun HealthScreen(
     var moodToday by remember { mutableStateOf(prefs.getString("mood_today", "") ?: "") }
     var doneActivities by remember {
         mutableStateOf(prefs.getStringSet("activity_done", emptySet())?.toSet() ?: emptySet())
+    }
+    var waterReminderOn by remember { mutableStateOf(prefs.getBoolean("water_reminder_enabled", true)) }
+    var periodReminderOn by remember { mutableStateOf(prefs.getBoolean("period_reminder_enabled", true)) }
+
+    val stepSensorManager = remember {
+        StepSensorManager(context) { updated -> stepsToday = updated }
+    }
+    val activityPermLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) stepSensorManager.start()
+    }
+
+    DisposableEffect(Unit) {
+        if (stepSensorManager.isAvailable) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val ok = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.ACTIVITY_RECOGNITION
+                ) == PackageManager.PERMISSION_GRANTED
+                if (ok) stepSensorManager.start()
+                else activityPermLauncher.launch(Manifest.permission.ACTIVITY_RECOGNITION)
+            } else {
+                stepSensorManager.start()
+            }
+        }
+        onDispose { stepSensorManager.stop() }
     }
 
     val stepGoal = 8000
@@ -288,6 +328,8 @@ fun HealthScreen(
                                 .background(NovaSurfaceHigh)
                                 .border(1.dp, NovaBorder, RoundedCornerShape(10.dp))
                                 .clickable {
+                                    val bonus = prefs.getInt("steps_manual_bonus", 0) + delta
+                                    prefs.edit().putInt("steps_manual_bonus", bonus).apply()
                                     stepsToday = (stepsToday + delta).coerceAtLeast(0)
                                     prefs.edit().putInt("steps_today", stepsToday).apply()
                                 }
@@ -456,12 +498,77 @@ fun HealthScreen(
                     }
                 }
                 Spacer(Modifier.height(10.dp))
+                Text(
+                    if (stepSensorManager.isAvailable) "Auto Step Sensor Active (phone walk track hoga!)"
+                    else "Manual mode (is device mein hardware step sensor nahi mila)",
+                    color = if (stepSensorManager.isAvailable) NovaEmerald else NovaTextSecondary,
+                    fontSize = 11.sp
+                )
+                Spacer(Modifier.height(6.dp))
                 Button(
                     onClick = { onAskHealthChat("Period cramps relief aur daily fitness tips batao Hindi mein") },
                     colors = ButtonDefaults.buttonColors(containerColor = NovaViolet, contentColor = Color.White),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Ask My Laddoo Health Tips", fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
+            }
+
+            // Smart Water & Period Alerts Card
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(NovaSurface)
+                    .border(1.dp, NovaBorder, RoundedCornerShape(18.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Smart Health Alerts", color = NovaCyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Water Reminder (Har 2 Ghante)", color = NovaTextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text("Hydration alert notification", color = NovaTextSecondary, fontSize = 11.sp)
+                    }
+                    Switch(
+                        checked = waterReminderOn,
+                        onCheckedChange = { enabled ->
+                            waterReminderOn = enabled
+                            prefs.edit().putBoolean("water_reminder_enabled", enabled).apply()
+                            if (enabled) HealthReminderReceiver.scheduleWaterReminders(context)
+                            else HealthReminderReceiver.cancelWaterReminders(context)
+                            Toast.makeText(context, if (enabled) "Water reminders ON" else "Water reminders OFF", Toast.LENGTH_SHORT).show()
+                        },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = NovaCyan)
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Period Alert (2 Din Pehle)", color = NovaTextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text("Private cycle alert before expected date", color = NovaTextSecondary, fontSize = 11.sp)
+                    }
+                    Switch(
+                        checked = periodReminderOn,
+                        onCheckedChange = { enabled ->
+                            periodReminderOn = enabled
+                            prefs.edit().putBoolean("period_reminder_enabled", enabled).apply()
+                        },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = NovaRose)
+                    )
+                }
+                OutlinedButton(
+                    onClick = { HealthReminderReceiver.checkAndNotifyPeriod(context, forceTest = true) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Test Cycle Alert Abhi Bhejo", color = NovaRose, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
             Spacer(Modifier.height(16.dp))
