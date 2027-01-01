@@ -36,6 +36,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.NoteAlt
 import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.VolumeUp
@@ -94,6 +95,7 @@ fun ChatScreen(
     onSpeakMessage: (String) -> Unit,
     onStopSpeaking: () -> Unit,
     onClearChat: () -> Unit,
+    onOpenNotes: () -> Unit = {},
     onOpenSettings: () -> Unit
 ) {
     val listState = rememberLazyListState()
@@ -157,6 +159,13 @@ fun ChatScreen(
                 }
             }
             Row {
+                IconButton(onClick = onOpenNotes) {
+                    Icon(
+                        Icons.Rounded.NoteAlt,
+                        contentDescription = "Notes",
+                        tint = NovaCyan
+                    )
+                }
                 if (state.isSpeaking) {
                     IconButton(onClick = onStopSpeaking) {
                         Icon(Icons.Rounded.Stop, contentDescription = "Stop speaking", tint = NovaCyan)
