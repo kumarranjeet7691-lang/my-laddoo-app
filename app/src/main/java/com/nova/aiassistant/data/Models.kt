@@ -7,6 +7,20 @@ enum class AiProvider(
     val defaultBaseUrl: String,
     val keyHint: String
 ) {
+    DEEPSEEK(
+        id = "deepseek",
+        displayName = "DeepSeek AI",
+        defaultModel = "deepseek-chat",
+        defaultBaseUrl = "https://api.deepseek.com/v1",
+        keyHint = "sk-..."
+    ),
+    QWEN(
+        id = "qwen",
+        displayName = "Qwen (Alibaba)",
+        defaultModel = "qwen-plus",
+        defaultBaseUrl = "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+        keyHint = "sk-..."
+    ),
     GEMINI(
         id = "gemini",
         displayName = "Google Gemini",
@@ -31,7 +45,7 @@ enum class AiProvider(
 
     companion object {
         fun fromId(id: String?): AiProvider =
-            entries.firstOrNull { it.id == id } ?: GEMINI
+            entries.firstOrNull { it.id == id } ?: DEEPSEEK
     }
 }
 
