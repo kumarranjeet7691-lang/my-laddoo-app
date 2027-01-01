@@ -75,22 +75,22 @@ class ActionExecutor(
 
             (lower.startsWith("volume mute") || lower.startsWith("mute volume") || lower.startsWith("volume silent")) -> {
                 val badge = execute(JSONObject().put("type", "volume").put("level", "mute"))
-                Pair("Volume mute kar diya hai.", badge)
+                Pair(if (badge.success) "Volume mute kar diya hai." else badge.detail, badge)
             }
 
             (lower.startsWith("volume max") || lower.startsWith("volume full")) -> {
                 val badge = execute(JSONObject().put("type", "volume").put("level", "max"))
-                Pair("Volume full kar diya hai.", badge)
+                Pair(if (badge.success) "Volume full kar diya hai." else badge.detail, badge)
             }
 
             (lower.startsWith("volume up") || lower.startsWith("volume badha") || lower.startsWith("awaaz badhao")) -> {
                 val badge = execute(JSONObject().put("type", "volume").put("level", "up"))
-                Pair("Volume badha diya hai.", badge)
+                Pair(if (badge.success) "Volume badha diya hai." else badge.detail, badge)
             }
 
             (lower.startsWith("volume down") || lower.startsWith("volume kam") || lower.startsWith("awaaz kam")) -> {
                 val badge = execute(JSONObject().put("type", "volume").put("level", "down"))
-                Pair("Volume kam kar diya hai.", badge)
+                Pair(if (badge.success) "Volume kam kar diya hai." else badge.detail, badge)
             }
 
             lower.startsWith("set alarm") || lower.startsWith("alarm set") || lower.startsWith("alarm laga") || lower.startsWith("alarm for") || lower.startsWith("alarm at") -> {
@@ -107,7 +107,7 @@ class ActionExecutor(
                     val badge = execute(
                         JSONObject().put("type", "alarm").put("hour", hour).put("minute", minute).put("label", "My Laddoo Alarm")
                     )
-                    Pair("Alarm set kar diya ${String.format(Locale.getDefault(), "%02d:%02d", hour, minute)} ka!", badge)
+                    Pair(if (badge.success) "Clock app mein alarm confirm karo." else badge.detail, badge)
                 } else null
             }
 
@@ -122,7 +122,7 @@ class ActionExecutor(
                         else -> value * 60
                     }
                     val badge = execute(JSONObject().put("type", "timer").put("seconds", seconds).put("label", "My Laddoo Timer"))
-                    Pair("$value ${unit.ifBlank { "minute" }} ka timer laga diya!", badge)
+                    Pair(if (badge.success) "Clock app mein timer confirm karo." else badge.detail, badge)
                 } else null
             }
 
@@ -135,7 +135,8 @@ class ActionExecutor(
             }
 
             lower.startsWith("note ") || lower.startsWith("note:") -> {
-                val content = input.removePrefix(input.takeWhile { !it.isWhitespace() }).trim().removePrefix(":").trim()
+                val trimmedInput = input.trim()
+                val content = if (lower.startsWith("note:")) trimmedInput.substringAfter(":").trim() else trimmedInput.substringAfter(" ", "").trim()
                 if (content.isNotBlank()) {
                     val badge = execute(
                         JSONObject()
@@ -158,7 +159,7 @@ class ActionExecutor(
                     .trim()
                 if (query.isNotBlank()) {
                     val badge = execute(JSONObject().put("type", "search").put("query", query))
-                    Pair("Google pe \"$query\" search kar raha hoon.", badge)
+                    Pair(if (badge.success) "Google pe \"$query\" search kar raha hoon." else badge.detail, badge)
                 } else null
             }
 
@@ -301,7 +302,7 @@ class ActionExecutor(
         }
         context.startActivity(intent)
         val formatted = String.format(Locale.getDefault(), "%02d:%02d", safeHour, safeMin)
-        return ActionResultBadge("Alarm Set", "$formatted • $label", true)
+        return ActionResultBadge("Alarm Screen Opened", "$formatted • confirm this alarm in your Clock app", true)
     }
 
     private fun setTimer(seconds: Int, label: String): ActionResultBadge {
@@ -313,7 +314,7 @@ class ActionExecutor(
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(intent)
-        return ActionResultBadge("Timer Set", "${safeSec}s • $label", true)
+        return ActionResultBadge("Timer Screen Opened", "${safeSec}s • confirm this timer in your Clock app", true)
     }
 
     private fun webSearch(query: String): ActionResultBadge {
