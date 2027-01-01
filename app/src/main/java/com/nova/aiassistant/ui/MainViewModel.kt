@@ -302,11 +302,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     ActionIntentPolicy.isExplicitlyRequested(it.optString("type"), text)
                 } == true
 
+                var executedAction: ActionResultBadge? = null
                 val badge = when {
                     requestedAction != null && !actionAllowed ->
                         ActionResultBadge("Action Not Executed", "No matching explicit command in your message", false)
                     actionAllowed -> {
                         val actionResult = actionExecutor.execute(requestedAction!!)
+                        executedAction = actionResult
                         refreshLocalLists()
                         actionResult
                     }
@@ -315,12 +317,18 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     else -> ActionResultBadge(settings.provider.displayName, mode.label, true)
                 }
 
-                val displayText = parsed.cleanText.ifBlank {
-                    if (requestedAction != null && !actionAllowed) {
-                        "Maine phone action perform nahi kiya, kyunki tumhare message mein us action ki clear request nahi thi."
-                    } else {
-                        badge.detail
+                val displayText = when {
+                    requestedAction != null && !actionAllowed -> {
+                        val modelText = parsed.cleanText.trim()
+                        (if (modelText.isNotBlank()) "$modelText\n\n" else "") +
+                            "Phone action execute nahi hua: tumhare message mein is action ki clear request nahi thi."
                     }
+                    executedAction?.success == false -> {
+                        val modelText = parsed.cleanText.trim()
+                        (if (modelText.isNotBlank()) "$modelText\n\n" else "") +
+                            "Action complete nahi hua: ${executedAction?.detail.orEmpty()}"
+                    }
+                    else -> parsed.cleanText.ifBlank { badge.detail }
                 }
                 appendAssistantMessage(
                     requestId = requestId,
