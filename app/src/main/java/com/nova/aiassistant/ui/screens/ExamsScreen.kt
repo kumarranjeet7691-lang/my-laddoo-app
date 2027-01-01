@@ -537,6 +537,11 @@ fun ExamsScreen(
                             color = NovaTextSecondary,
                             fontSize = 11.sp
                         )
+                        Text(
+                            "Practice material only — official PYQ status is not verified.",
+                            color = NovaTextSecondary,
+                            fontSize = 9.sp
+                        )
                     }
                     if (isUpdatingQuiz) {
                         CircularProgressIndicator(modifier = Modifier.size(18.dp), color = NovaCyan, strokeWidth = 2.dp)
