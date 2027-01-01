@@ -45,7 +45,7 @@
 - `ACTIVITY_RECOGNITION` — hardware step counter sensor (Android 10+)
 - `CAMERA` — Doubt Solver & weekly skin progress photo
 - `SET_ALARM` — voice alarms & timers
-- `QUERY_ALL_PACKAGES` — launching installed apps by voice command
+- App launching uses a launcher-intent `<queries>` declaration instead of the broad `QUERY_ALL_PACKAGES` permission to reduce installed-app inventory access.
 
 ## 6. Provider Setup (Create Your Own Accounts)
 
