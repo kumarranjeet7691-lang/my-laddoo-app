@@ -62,6 +62,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.Image
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.nova.aiassistant.R
 import com.nova.aiassistant.data.AssistantStatus
 import com.nova.aiassistant.data.ChatMessage
 import com.nova.aiassistant.data.MessageRole
@@ -525,8 +529,8 @@ private fun ChatBubble(
 @Composable
 fun NovaOrb(active: Boolean, size: androidx.compose.ui.unit.Dp) {
     val scale by rememberInfiniteTransition(label = "orb").animateFloat(
-        initialValue = 0.94f,
-        targetValue = if (active) 1.06f else 0.96f,
+        initialValue = 0.96f,
+        targetValue = if (active) 1.05f else 0.98f,
         animationSpec = infiniteRepeatable(tween(1400), RepeatMode.Reverse),
         label = "orbScale"
     )
@@ -535,19 +539,20 @@ fun NovaOrb(active: Boolean, size: androidx.compose.ui.unit.Dp) {
             .size(size)
             .scale(scale)
             .clip(CircleShape)
-            .background(
-                Brush.radialGradient(
-                    colors = listOf(NovaCyan, NovaViolet, Color(0xFF0E172A))
-                )
-            )
-            .border(1.5.dp, NovaCyan.copy(alpha = 0.7f), CircleShape),
+            .border(
+                width = 2.dp,
+                brush = Brush.linearGradient(listOf(NovaCyan, NovaViolet)),
+                shape = CircleShape
+            ),
         contentAlignment = Alignment.Center
     ) {
-        Icon(
-            imageVector = Icons.Rounded.AutoAwesome,
-            contentDescription = null,
-            tint = Color.White,
-            modifier = Modifier.size(size * 0.48f)
+        Image(
+            painter = painterResource(id = R.drawable.laddoo_girl_icon),
+            contentDescription = "My Laddoo",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(size)
+                .clip(CircleShape)
         )
     }
 }
