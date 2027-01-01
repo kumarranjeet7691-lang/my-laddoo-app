@@ -19,6 +19,7 @@ val NovaTextSecondary = Color(0xFF94A3B8)
 val NovaBorder = Color(0xFF243252)
 
 enum class LaddooThemeId(val id: String, val label: String, val swatch: Color) {
+    NOCTRA_PURPLE("noctra", "Noctra Purple", Color(0xFFA855F7)),
     MIDNIGHT_CYAN("midnight", "Midnight Cyan", Color(0xFF22D3EE)),
     ROSE_PINK("rose", "Rose Aesthetic", Color(0xFFFB7185)),
     ROYAL_GOLD("gold", "Royal Gold", Color(0xFFFBBF24)),
@@ -26,9 +27,24 @@ enum class LaddooThemeId(val id: String, val label: String, val swatch: Color) {
 
     companion object {
         fun fromId(id: String?): LaddooThemeId =
-            entries.firstOrNull { it.id == id } ?: MIDNIGHT_CYAN
+            entries.firstOrNull { it.id == id } ?: NOCTRA_PURPLE
     }
 }
+
+private val NoctraScheme = darkColorScheme(
+    primary = Color(0xFFA855F7),
+    onPrimary = Color.White,
+    secondary = Color(0xFFC4A1FF),
+    onSecondary = Color(0xFF080611),
+    background = Color(0xFF080611),
+    onBackground = Color(0xFFF6F3FF),
+    surface = Color(0xFF100B1D),
+    onSurface = Color(0xFFF6F3FF),
+    surfaceVariant = Color(0xFF171126),
+    onSurfaceVariant = Color(0xFFA398BF),
+    outline = Color(0xFF2E224A),
+    error = Color(0xFFFB7185)
+)
 
 private val MidnightScheme = darkColorScheme(
     primary = NovaCyan,
@@ -96,6 +112,7 @@ fun NovaTheme(
     content: @Composable () -> Unit
 ) {
     val scheme = when (themeId) {
+        LaddooThemeId.NOCTRA_PURPLE -> NoctraScheme
         LaddooThemeId.MIDNIGHT_CYAN -> MidnightScheme
         LaddooThemeId.ROSE_PINK -> RoseScheme
         LaddooThemeId.ROYAL_GOLD -> GoldScheme
