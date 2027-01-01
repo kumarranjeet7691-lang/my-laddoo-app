@@ -42,7 +42,7 @@ class ExamQuestionFetcher(context: Context) {
             explanation = "42nd Constitutional Amendment Act, 1976 ne Swaran Singh Committee ki sifarish par Article 51A joda."
         ),
         ExamQuizItem(
-            exam = "SSC CGL PYQ",
+            exam = "Polity Practice",
             question = "Reserve Bank of India (RBI) ki sthapna kis varsh hui thi?",
             options = listOf("1935", "1947", "1949", "1950"),
             correctIndex = 0,
