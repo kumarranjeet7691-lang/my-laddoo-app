@@ -104,6 +104,7 @@ fun HealthScreen(
         prefs.edit()
             .putString("daily_date", todayKey)
             .putInt("steps_today", 0)
+            .putInt("steps_manual_bonus", 0)
             .putInt("water_glasses", 0)
             .putString("mood_today", "")
             .putStringSet("activity_done", emptySet())
@@ -566,6 +567,8 @@ fun HealthScreen(
                         onCheckedChange = { enabled ->
                             periodReminderOn = enabled
                             prefs.edit().putBoolean("period_reminder_enabled", enabled).apply()
+                            if (enabled) HealthReminderReceiver.schedulePeriodReminders(context)
+                            else HealthReminderReceiver.cancelPeriodReminders(context)
                         },
                         colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = NovaRose)
                     )
@@ -833,13 +836,13 @@ fun HealthScreen(
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Medication Reminders (${medList.size})", color = androidx.compose.material3.MaterialTheme.colorScheme.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text("General tracking only — follow your doctor's prescribed dosage.", color = NovaTextSecondary, fontSize = 10.sp)
+                Text("Medication List (${medList.size})", color = androidx.compose.material3.MaterialTheme.colorScheme.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("Saved notes only — no notification is scheduled. Follow your doctor's prescribed dosage.", color = NovaTextSecondary, fontSize = 10.sp)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     androidx.compose.material3.OutlinedTextField(
                         value = medInput,
                         onValueChange = { medInput = it },
-                        placeholder = { Text("e.g. Vitamin D • 9 AM", fontSize = 12.sp) },
+                        placeholder = { Text("e.g. Vitamin D • after breakfast", fontSize = 12.sp) },
                         singleLine = true,
                         modifier = Modifier.weight(1f)
                     )
