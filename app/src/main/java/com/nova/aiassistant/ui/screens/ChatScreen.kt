@@ -64,6 +64,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -471,6 +475,30 @@ private fun EmptyChatWelcome(
 }
 
 @Composable
+
+/** Render common inline Markdown without adding a heavyweight parser dependency. */
+private fun renderBasicMarkdown(source: String): AnnotatedString {
+    val pattern = Regex("""(\\*\\*[^*\\n]+\\*\\*|\\*[^*\\n]+\\*)""")
+    return buildAnnotatedString {
+        var cursor = 0
+        pattern.findAll(source).forEach { match ->
+            append(source.substring(cursor, match.range.first))
+            val token = match.value
+            if (token.startsWith("**")) {
+                withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                    append(token.substring(2, token.length - 2))
+                }
+            } else {
+                withStyle(SpanStyle(fontStyle = FontStyle.Italic)) {
+                    append(token.substring(1, token.length - 1))
+                }
+            }
+            cursor = match.range.last + 1
+        }
+        append(source.substring(cursor))
+    }
+}
+
 private fun ChatBubble(
     message: ChatMessage,
     onCopy: () -> Unit,
@@ -515,7 +543,7 @@ private fun ChatBubble(
         ) {
             Column {
                 Text(
-                    text = message.text,
+                    text = renderBasicMarkdown(message.text),
                     color = NovaTextPrimary,
                     fontSize = 15.sp,
                     lineHeight = 21.sp
