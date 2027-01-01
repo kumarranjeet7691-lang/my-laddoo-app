@@ -33,11 +33,12 @@ class NovaPreferences(context: Context) {
             model = model,
             baseUrl = prefs.getString(KEY_BASE_URL, provider.defaultBaseUrl) ?: provider.defaultBaseUrl,
             voiceLocale = prefs.getString(KEY_VOICE_LOCALE, "en-IN") ?: "en-IN",
+            appLanguage = prefs.getString(KEY_APP_LANGUAGE, "en") ?: "en",
             autoSpeak = prefs.getBoolean(KEY_AUTO_SPEAK, false),
             userName = prefs.getString(KEY_USER_NAME, "") ?: "",
             customInstructions = prefs.getString(
                 KEY_CUSTOM_INSTRUCTIONS,
-                "Reply naturally in Hinglish unless I ask in pure Hindi or English. Be sharp, helpful, and concise."
+                "Reply clearly and naturally in proper English. Be sharp, helpful, and concise."
             ) ?: ""
         )
     }
@@ -113,6 +114,7 @@ class NovaPreferences(context: Context) {
             .putString(KEY_MODEL, settings.model.trim().ifEmpty { settings.provider.defaultModel })
             .putString(KEY_BASE_URL, settings.baseUrl.trim().ifEmpty { settings.provider.defaultBaseUrl })
             .putString(KEY_VOICE_LOCALE, settings.voiceLocale)
+            .putString(KEY_APP_LANGUAGE, settings.appLanguage)
             .putBoolean(KEY_AUTO_SPEAK, settings.autoSpeak)
             .putString(KEY_USER_NAME, settings.userName.trim())
             .putString(KEY_CUSTOM_INSTRUCTIONS, settings.customInstructions.trim())
@@ -137,6 +139,7 @@ class NovaPreferences(context: Context) {
         private const val KEY_MODEL = "model"
         private const val KEY_BASE_URL = "base_url"
         private const val KEY_VOICE_LOCALE = "voice_locale"
+        private const val KEY_APP_LANGUAGE = "app_language"
         private const val KEY_AUTO_SPEAK = "auto_speak"
         private const val KEY_USER_NAME = "user_name"
         private const val KEY_CUSTOM_INSTRUCTIONS = "custom_instructions"
