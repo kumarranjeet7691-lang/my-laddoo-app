@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nova.aiassistant.ai.ProviderCapabilityRegistry
 import com.nova.aiassistant.data.AiProvider
+import com.nova.aiassistant.security.AppLockPinStore
 import com.nova.aiassistant.data.AppSettings
 import com.nova.aiassistant.data.MemoryFact
 import com.nova.aiassistant.ui.theme.LaddooThemeId
@@ -86,8 +87,11 @@ fun SettingsScreen(
     var newMemory by remember { mutableStateOf("") }
     val context = LocalContext.current
     val lockPrefs = remember { context.getSharedPreferences("laddoo_lock_prefs", Context.MODE_PRIVATE) }
-    var pinLockEnabled by remember { mutableStateOf(lockPrefs.getBoolean("pin_enabled", false)) }
-    var pinCode by remember { mutableStateOf(lockPrefs.getString("pin_code", "1234") ?: "1234") }
+    val pinStore = remember(context) { AppLockPinStore(context) }
+    var pinCode by remember { mutableStateOf(pinStore.loadPin()) }
+    var pinLockEnabled by remember {
+        mutableStateOf(lockPrefs.getBoolean("pin_enabled", false) && pinCode.length == 4)
+    }
 
     fun currentDraft() = AppSettings(
         provider = provider,
@@ -342,13 +346,19 @@ fun SettingsScreen(
                     Switch(
                         checked = pinLockEnabled,
                         onCheckedChange = { enabled ->
-                            pinLockEnabled = enabled
-                            lockPrefs.edit().putBoolean("pin_enabled", enabled).apply()
-                            Toast.makeText(
-                                context,
-                                if (enabled) "App Lock ON (PIN: $pinCode)" else "App Lock OFF",
-                                Toast.LENGTH_SHORT
-                            ).show()
+                            val savedBeforeEnable = !enabled || (pinCode.length == 4 && pinStore.savePin(pinCode))
+                            if (!savedBeforeEnable) {
+                                Toast.makeText(context, "Pehle 4-digit PIN save karo. Secure storage unavailable ho toh App Lock enable nahi hoga.", Toast.LENGTH_LONG).show()
+                            } else if (pinStore.setEnabled(enabled)) {
+                                pinLockEnabled = enabled
+                                Toast.makeText(
+                                    context,
+                                    if (enabled) "App Lock ON" else "App Lock OFF",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                            } else {
+                                Toast.makeText(context, "PIN secure storage mein save nahi ho saka.", Toast.LENGTH_LONG).show()
+                            }
                         },
                         colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = NovaCyan)
                     )
@@ -359,16 +369,18 @@ fun SettingsScreen(
                     onValueChange = { if (it.length <= 4 && it.all { ch -> ch.isDigit() }) pinCode = it },
                     label = { Text("Set 4-Digit PIN") },
                     singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Spacer(Modifier.height(8.dp))
                 Button(
                     onClick = {
-                        if (pinCode.length == 4) {
-                            lockPrefs.edit().putString("pin_code", pinCode).apply()
-                            Toast.makeText(context, "PIN saved!", Toast.LENGTH_SHORT).show()
-                        } else {
+                        if (pinCode.length == 4 && pinStore.savePin(pinCode)) {
+                            Toast.makeText(context, "PIN securely saved!", Toast.LENGTH_SHORT).show()
+                        } else if (pinCode.length != 4) {
                             Toast.makeText(context, "Exact 4 digits daalo!", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(context, "Secure storage unavailable. PIN save nahi hua.", Toast.LENGTH_LONG).show()
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = NovaCyan, contentColor = Color(0xFF041118)),
