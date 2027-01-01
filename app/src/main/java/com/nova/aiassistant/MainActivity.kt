@@ -48,6 +48,8 @@ import com.nova.aiassistant.ui.screens.ExamsScreen
 import com.nova.aiassistant.ui.screens.HealthScreen
 import com.nova.aiassistant.ui.screens.NotesScreen
 import com.nova.aiassistant.ui.screens.SettingsScreen
+import com.nova.aiassistant.ui.screens.SplashScreen
+import com.nova.aiassistant.ui.theme.LaddooThemeId
 import com.nova.aiassistant.ui.theme.NovaBg
 import com.nova.aiassistant.ui.theme.NovaCyan
 import com.nova.aiassistant.ui.theme.NovaSurface
@@ -70,15 +72,27 @@ class MainActivity : ComponentActivity() {
             HealthReminderReceiver.scheduleWaterReminders(this)
         }
         setContent {
-            NovaTheme {
-                val lockPrefs = remember { getSharedPreferences("laddoo_lock_prefs", MODE_PRIVATE) }
-                val lockEnabled = remember { lockPrefs.getBoolean("pin_enabled", false) }
-                val savedPin = remember { lockPrefs.getString("pin_code", "1234") ?: "1234" }
-                var unlocked by remember { mutableStateOf(!lockEnabled) }
-                if (unlocked) {
-                    NovaMainScaffold()
-                } else {
-                    AppLockScreen(correctPin = savedPin, onUnlocked = { unlocked = true })
+            val themePrefs = remember { getSharedPreferences("laddoo_theme_prefs", MODE_PRIVATE) }
+            var currentTheme by remember {
+                mutableStateOf(LaddooThemeId.fromId(themePrefs.getString("theme_id", LaddooThemeId.MIDNIGHT_CYAN.id)))
+            }
+            var showSplash by remember { mutableStateOf(true) }
+            val lockPrefs = remember { getSharedPreferences("laddoo_lock_prefs", MODE_PRIVATE) }
+            val lockEnabled = remember { lockPrefs.getBoolean("pin_enabled", false) }
+            val savedPin = remember { lockPrefs.getString("pin_code", "1234") ?: "1234" }
+            var unlocked by remember { mutableStateOf(!lockEnabled) }
+
+            NovaTheme(themeId = currentTheme) {
+                when {
+                    showSplash -> SplashScreen(onFinished = { showSplash = false })
+                    !unlocked -> AppLockScreen(correctPin = savedPin, onUnlocked = { unlocked = true })
+                    else -> NovaMainScaffold(
+                        currentTheme = currentTheme,
+                        onThemeChange = { newTheme ->
+                            currentTheme = newTheme
+                            themePrefs.edit().putString("theme_id", newTheme.id).apply()
+                        }
+                    )
                 }
             }
         }
@@ -86,7 +100,11 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-private fun NovaMainScaffold(vm: MainViewModel = viewModel()) {
+private fun NovaMainScaffold(
+    vm: MainViewModel = viewModel(),
+    currentTheme: LaddooThemeId = LaddooThemeId.MIDNIGHT_CYAN,
+    onThemeChange: (LaddooThemeId) -> Unit = {}
+) {
     val state by vm.uiState.collectAsState()
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -239,6 +257,12 @@ private fun NovaMainScaffold(vm: MainViewModel = viewModel()) {
                     settings = state.settings,
                     memories = state.memories,
                     testStatus = state.testStatus,
+                    currentTheme = currentTheme,
+                    onThemeChange = onThemeChange,
+                    onCheckUpdates = {
+                        hubRequestedUrl = "https://github.com/kumarranjeet7691-lang/my-laddoo-app/actions"
+                        selectedTab = 1
+                    },
                     onSaveSettings = vm::saveSettings,
                     onTestConnection = vm::testConnection,
                     onAddMemory = vm::addMemory,
