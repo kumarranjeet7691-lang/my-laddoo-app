@@ -666,12 +666,12 @@ fun HealthScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
-                    .background(NovaSurface)
-                    .border(1.dp, NovaBorder, RoundedCornerShape(18.dp))
+                    .background(androidx.compose.material3.MaterialTheme.colorScheme.surface)
+                    .border(1.dp, androidx.compose.material3.MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Health Profile Vault (Private)", color = NovaCyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("Health Profile Vault (Private)", color = androidx.compose.material3.MaterialTheme.colorScheme.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                 androidx.compose.material3.OutlinedTextField(
                     value = bloodGroup,
                     onValueChange = { bloodGroup = it; prefs.edit().putString("blood_group", it).apply() },
@@ -686,6 +686,144 @@ fun HealthScreen(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+            }
+
+            // Skin Diary & Medication Reminders (Persistent)
+            var diaryCond by remember { mutableStateOf("Calm") }
+            var diaryNote by remember { mutableStateOf("") }
+            var diaryDry by remember { mutableStateOf(false) }
+            var diaryRed by remember { mutableStateOf(false) }
+            var diaryItch by remember { mutableStateOf(false) }
+            var savedDiaryList by remember {
+                val raw = prefs.getString("skin_diary_lines", "") ?: ""
+                mutableStateOf(raw.split("||").filter { it.isNotBlank() })
+            }
+            var medInput by remember { mutableStateOf("") }
+            var medList by remember {
+                val raw = prefs.getString("med_lines", "") ?: ""
+                mutableStateOf(raw.split("||").filter { it.isNotBlank() })
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(androidx.compose.material3.MaterialTheme.colorScheme.surface)
+                    .border(1.dp, androidx.compose.material3.MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Skin Diary (${savedDiaryList.size})", color = NovaRose, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("Calm", "Dry", "Sensitive", "Irritated").forEach { c ->
+                        val active = diaryCond == c
+                        Text(
+                            c,
+                            color = if (active) Color(0xFF041118) else androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (active) NovaRose else androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant)
+                                .clickable { diaryCond = c }
+                                .padding(horizontal = 9.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    listOf("Dry" to diaryDry, "Red" to diaryRed, "Itch" to diaryItch).forEach { (lbl, flag) ->
+                        Text(
+                            if (flag) "☑ $lbl" else "☐ $lbl",
+                            color = if (flag) NovaAmber else NovaTextSecondary,
+                            fontSize = 11.sp,
+                            modifier = Modifier.clickable {
+                                when (lbl) {
+                                    "Dry" -> diaryDry = !diaryDry
+                                    "Red" -> diaryRed = !diaryRed
+                                    else -> diaryItch = !diaryItch
+                                }
+                            }
+                        )
+                    }
+                }
+                androidx.compose.material3.OutlinedTextField(
+                    value = diaryNote,
+                    onValueChange = { diaryNote = it },
+                    label = { Text("Reaction / Notes", fontSize = 12.sp) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Button(
+                    onClick = {
+                        val tags = listOfNotNull(if (diaryDry) "Dry" else null, if (diaryRed) "Red" else null, if (diaryItch) "Itch" else null).joinToString(",")
+                        val line = "$todayKey • $diaryCond${if (tags.isNotEmpty()) " [$tags]" else ""}${if (diaryNote.isNotBlank()) " — $diaryNote" else ""}"
+                        val next = (listOf(line) + savedDiaryList).take(20)
+                        savedDiaryList = next
+                        prefs.edit().putString("skin_diary_lines", next.joinToString("||")).apply()
+                        diaryNote = ""
+                        diaryDry = false; diaryRed = false; diaryItch = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = NovaRose, contentColor = Color.White),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Save Skin Diary Entry", fontWeight = FontWeight.Bold, fontSize = 12.sp) }
+                savedDiaryList.take(4).forEach { entry ->
+                    Text(entry, color = NovaTextSecondary, fontSize = 11.sp)
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(androidx.compose.material3.MaterialTheme.colorScheme.surface)
+                    .border(1.dp, androidx.compose.material3.MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Medication Reminders (${medList.size})", color = androidx.compose.material3.MaterialTheme.colorScheme.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("General tracking only — follow your doctor's prescribed dosage.", color = NovaTextSecondary, fontSize = 10.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = medInput,
+                        onValueChange = { medInput = it },
+                        placeholder = { Text("e.g. Vitamin D • 9 AM", fontSize = 12.sp) },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        "Add",
+                        color = Color(0xFF041118),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(androidx.compose.material3.MaterialTheme.colorScheme.primary)
+                            .clickable {
+                                if (medInput.isNotBlank()) {
+                                    val next = listOf(medInput.trim()) + medList
+                                    medList = next
+                                    prefs.edit().putString("med_lines", next.joinToString("||")).apply()
+                                    medInput = ""
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 10.dp)
+                    )
+                }
+                medList.forEach { med ->
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("💊 $med", color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface, fontSize = 12.sp)
+                        Text(
+                            "✕",
+                            color = NovaRose,
+                            fontSize = 12.sp,
+                            modifier = Modifier.clickable {
+                                val next = medList - med
+                                medList = next
+                                prefs.edit().putString("med_lines", next.joinToString("||")).apply()
+                            }
+                        )
+                    }
+                }
             }
 
             // 7-Day Weekly Progress Chart

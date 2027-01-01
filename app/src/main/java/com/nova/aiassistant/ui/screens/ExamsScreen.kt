@@ -710,6 +710,82 @@ fun ExamsScreen(
                 }
             }
 
+            // SSC CGL 2027 Subject-Wise Syllabus Tracker (tap to cycle status!)
+            val sylStatuses = listOf("Not Started", "Learning", "Practicing", "Revision", "Completed", "Needs Improvement")
+            val sylTopics = listOf(
+                "Quant: Percentage, Ratio & Profit/Loss",
+                "Quant: SI/CI, Time & Work, TSD",
+                "Quant: Algebra, Geometry & Trig",
+                "English: Grammar & Subject-Verb",
+                "English: Vocab, Idioms & One-Word",
+                "English: Cloze Test & PQRS",
+                "Reasoning: Analogy, Series & Coding",
+                "Reasoning: Syllogism & Non-Verbal",
+                "GA: Polity, History & Geography",
+                "GA: Economy, Science & Current Affairs",
+                "Computer: Architecture, MS Office & Net"
+            )
+            var syllabusMap by remember {
+                mutableStateOf(
+                    sylTopics.associateWith { topic ->
+                        prefs.getString("syl_$topic", "Not Started") ?: "Not Started"
+                    }
+                )
+            }
+            val sylDoneCount = syllabusMap.values.count { it == "Completed" }
+            val sylPct = ((sylDoneCount.toFloat() / sylTopics.size) * 100).toInt()
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(androidx.compose.material3.MaterialTheme.colorScheme.surface)
+                    .border(1.dp, androidx.compose.material3.MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        "SSC CGL 2027 Syllabus ($sylDoneCount/${sylTopics.size} • $sylPct%)",
+                        color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text("Tap to update", color = NovaTextSecondary, fontSize = 10.sp)
+                }
+                sylTopics.forEach { topic ->
+                    val st = syllabusMap[topic] ?: "Not Started"
+                    val stColor = when (st) {
+                        "Completed" -> NovaEmerald
+                        "Needs Improvement" -> NovaRose
+                        "Revision", "Practicing" -> NovaAmber
+                        "Learning" -> androidx.compose.material3.MaterialTheme.colorScheme.primary
+                        else -> NovaTextSecondary
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable {
+                                val nextIdx = (sylStatuses.indexOf(st) + 1) % sylStatuses.size
+                                val nextSt = sylStatuses[nextIdx]
+                                prefs.edit().putString("syl_$topic", nextSt).apply()
+                                syllabusMap = syllabusMap + (topic to nextSt)
+                            }
+                            .padding(horizontal = 10.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(topic, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, modifier = Modifier.weight(1f))
+                        Text(st, color = stColor, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
             // Daily Study Checklist
             Column(
                 modifier = Modifier
