@@ -1,5 +1,8 @@
 package com.nova.aiassistant.ui.screens
 
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -76,6 +79,10 @@ fun SettingsScreen(
     var customInstructions by remember(settings.customInstructions) { mutableStateOf(settings.customInstructions) }
     var showKey by remember { mutableStateOf(false) }
     var newMemory by remember { mutableStateOf("") }
+    val context = LocalContext.current
+    val lockPrefs = remember { context.getSharedPreferences("laddoo_lock_prefs", Context.MODE_PRIVATE) }
+    var pinLockEnabled by remember { mutableStateOf(lockPrefs.getBoolean("pin_enabled", false)) }
+    var pinCode by remember { mutableStateOf(lockPrefs.getString("pin_code", "1234") ?: "1234") }
 
     fun currentDraft() = AppSettings(
         provider = provider,
@@ -301,6 +308,55 @@ fun SettingsScreen(
                     }
                 }
             }
+            SectionCard(title = "Privacy & App Lock (PIN)") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("4-Digit App Lock", color = NovaTextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                        Text("Chats, Notes aur Period Tracker ko lock rakho", color = NovaTextSecondary, fontSize = 11.sp)
+                    }
+                    Switch(
+                        checked = pinLockEnabled,
+                        onCheckedChange = { enabled ->
+                            pinLockEnabled = enabled
+                            lockPrefs.edit().putBoolean("pin_enabled", enabled).apply()
+                            Toast.makeText(
+                                context,
+                                if (enabled) "App Lock ON (PIN: $pinCode)" else "App Lock OFF",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color.Black, checkedTrackColor = NovaCyan)
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = pinCode,
+                    onValueChange = { if (it.length <= 4 && it.all { ch -> ch.isDigit() }) pinCode = it },
+                    label = { Text("Set 4-Digit PIN") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        if (pinCode.length == 4) {
+                            lockPrefs.edit().putString("pin_code", pinCode).apply()
+                            Toast.makeText(context, "PIN saved!", Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(context, "Exact 4 digits daalo!", Toast.LENGTH_SHORT).show()
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = NovaCyan, contentColor = Color(0xFF041118)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Save PIN", fontWeight = FontWeight.Bold)
+                }
+            }
+
             Spacer(Modifier.height(20.dp))
         }
     }
