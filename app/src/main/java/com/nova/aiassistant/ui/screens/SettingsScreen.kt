@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.sp
 import com.nova.aiassistant.ai.ProviderCapabilityRegistry
 import com.nova.aiassistant.data.AiProvider
 import com.nova.aiassistant.security.AppLockPinStore
+import com.nova.aiassistant.security.SecureKeyStore
 import com.nova.aiassistant.data.AppSettings
 import com.nova.aiassistant.data.MemoryFact
 import com.nova.aiassistant.ui.theme.LaddooThemeId
@@ -91,6 +92,7 @@ fun SettingsScreen(
     val uriHandler = LocalUriHandler.current
     val lockPrefs = remember { context.getSharedPreferences("laddoo_lock_prefs", Context.MODE_PRIVATE) }
     val pinStore = remember(context) { AppLockPinStore(context) }
+    val backupStore = remember(context) { SecureKeyStore(context) }
     var pinCode by remember { mutableStateOf(pinStore.loadPin()) }
     var pinLockEnabled by remember {
         mutableStateOf(lockPrefs.getBoolean("pin_enabled", false) && pinCode.length == 4)
@@ -423,7 +425,7 @@ fun SettingsScreen(
 
             SectionCard(title = "Backup & Restore (1-Tap)") {
                 Text(
-                    "Partial local snapshot: exam, health, expense aur diary preferences. Chat history, Notes tasks, saved AI memories aur API keys include nahi hote. File app-specific storage mein hai aur app uninstall hone par delete ho sakti hai — ise full backup mat samajhna.",
+                    "Encrypted partial local snapshot: exam, health, expense aur diary preferences only. Chat history, Notes tasks, saved AI memories aur API keys include nahi hote. Android Keystore se encrypted hai; file app-specific storage mein hai aur app uninstall hone par delete ho sakti hai — ise full backup mat samajhna.",
                     color = NovaTextSecondary,
                     fontSize = 12.sp
                 )
@@ -443,8 +445,15 @@ fun SettingsScreen(
                                     root.put(name, section)
                                 }
                                 root.put("backup_version", 1)
-                                val file = java.io.File(context.getExternalFilesDir(null), "MyLaddoo_backup.json")
-                                file.writeText(root.toString(2))
+                                val backupDir = requireNotNull(context.getExternalFilesDir(null)) {
+                                    "App-specific storage unavailable"
+                                }
+                                val file = java.io.File(backupDir, "MyLaddoo_backup.json")
+                                val encryptedBackup = backupStore.encrypt(
+                                    root.toString(2),
+                                    "my_laddoo_local_backup"
+                                )
+                                file.writeText(encryptedBackup)
                                 Toast.makeText(context, "Backup saved: ${file.name} ✅", Toast.LENGTH_LONG).show()
                             }.onFailure {
                                 Toast.makeText(context, "Backup failed: ${it.message}", Toast.LENGTH_SHORT).show()
@@ -456,12 +465,20 @@ fun SettingsScreen(
                     OutlinedButton(
                         onClick = {
                             runCatching {
-                                val file = java.io.File(context.getExternalFilesDir(null), "MyLaddoo_backup.json")
+                                val backupDir = requireNotNull(context.getExternalFilesDir(null)) {
+                                    "App-specific storage unavailable"
+                                }
+                                val file = java.io.File(backupDir, "MyLaddoo_backup.json")
                                 if (!file.exists()) {
                                     Toast.makeText(context, "Koi backup file nahi mili!", Toast.LENGTH_SHORT).show()
                                     return@runCatching
                                 }
-                                val root = org.json.JSONObject(file.readText())
+                                val backupContent = backupStore.decrypt(
+                                    file.readText(),
+                                    "my_laddoo_local_backup"
+                                )
+                                require(backupContent.isNotBlank()) { "Backup decrypt nahi ho saka." }
+                                val root = org.json.JSONObject(backupContent)
                                 val backupVersion = root.optInt("backup_version", 1)
                                 require(backupVersion == 1) { "Unsupported backup version: $backupVersion" }
                                 val allowedSections = setOf(
