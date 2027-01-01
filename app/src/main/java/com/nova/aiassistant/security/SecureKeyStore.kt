@@ -34,11 +34,11 @@ class SecureKeyStore(context: Context) {
      * value unless this function succeeds.
      */
     @Throws(IllegalStateException::class)
-    fun encrypt(plainText: String): String {
+    fun encrypt(plainText: String, purpose: String = API_KEY_PURPOSE): String {
         if (plainText.isBlank()) return ""
         val engine = aead ?: throw IllegalStateException("Secure storage is unavailable. API key was not saved.")
         return try {
-            val cipher = engine.encrypt(plainText.toByteArray(Charsets.UTF_8), ASSOCIATED_DATA)
+            val cipher = engine.encrypt(plainText.toByteArray(Charsets.UTF_8), purpose.toByteArray(Charsets.UTF_8))
             ENC_PREFIX + Base64.encodeToString(cipher, Base64.NO_WRAP)
         } catch (error: Exception) {
             throw IllegalStateException("Could not encrypt API key. API key was not saved.", error)
@@ -49,13 +49,13 @@ class SecureKeyStore(context: Context) {
      * Reads encrypted values. Unprefixed values are returned only to support
      * one-time legacy migration by NovaPreferences.
      */
-    fun decrypt(storedValue: String): String {
+    fun decrypt(storedValue: String, purpose: String = API_KEY_PURPOSE): String {
         if (storedValue.isBlank()) return ""
         if (!storedValue.startsWith(ENC_PREFIX)) return storedValue
         val engine = aead ?: return ""
         return runCatching {
             val raw = Base64.decode(storedValue.removePrefix(ENC_PREFIX), Base64.NO_WRAP)
-            String(engine.decrypt(raw, ASSOCIATED_DATA), Charsets.UTF_8)
+            String(engine.decrypt(raw, purpose.toByteArray(Charsets.UTF_8)), Charsets.UTF_8)
         }.getOrDefault("")
     }
 
@@ -66,6 +66,6 @@ class SecureKeyStore(context: Context) {
         private const val PREF_FILE = "my_laddoo_tink_prefs"
         private const val MASTER_KEY_URI = "android-keystore://my_laddoo_master_key"
         private const val ENC_PREFIX = "enc_v1:"
-        private val ASSOCIATED_DATA = "my_laddoo_api_key".toByteArray(Charsets.UTF_8)
+        private const val API_KEY_PURPOSE = "my_laddoo_api_key"
     }
 }
