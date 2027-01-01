@@ -205,7 +205,7 @@ fun AiHubScreen(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Tip: Pehle 'Google Login' me sign in karo — phir har model par 1-tap 'Continue with Google'. (Google WebView block kare to free API key Chat/Settings me daalo.)",
+                    text = "Tip: Sign in to 'Google Login' first, then tap 'Continue with Google' on each AI site. (If Google blocks WebView sign-in, use a free API key in Settings → Chat.)",
                     color = NovaTextSecondary,
                     fontSize = 11.sp,
                     modifier = Modifier.weight(1f).padding(end = 8.dp)
