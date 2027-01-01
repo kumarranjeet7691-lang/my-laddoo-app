@@ -48,14 +48,42 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private val _uiState = MutableStateFlow(NovaUiState())
     val uiState: StateFlow<NovaUiState> = _uiState.asStateFlow()
 
+    private var lastPartialExecutedAt: Long = 0L
+    private var lastPartialCommandText: String = ""
+
     private val voiceManager = VoiceManager(
         context = application,
         onSpeechResult = { text ->
+            val now = System.currentTimeMillis()
+            val normalized = text.trim().lowercase(java.util.Locale.getDefault())
+            // Skip duplicate execution if this exact command already fired on partial result!
+            if (normalized == lastPartialCommandText && (now - lastPartialExecutedAt) < 4000L) {
+                _uiState.update { it.copy(partialVoiceText = "", inputText = "") }
+                return@VoiceManager
+            }
             _uiState.update { it.copy(partialVoiceText = "", inputText = text) }
             sendMessage(text, fromVoice = true)
         },
         onSpeechPartial = { partial ->
             _uiState.update { it.copy(partialVoiceText = partial) }
+            // Ultra-fast instant execution for unambiguous phone commands while speaking!
+            val lower = partial.trim().lowercase(java.util.Locale.getDefault())
+            val isInstantCommand = (
+                (lower.contains("torch") && (lower.contains("on") || lower.contains("off") || lower.contains("band") || lower.contains("chalu"))) ||
+                    (lower.contains("volume") && (lower.contains("mute") || lower.contains("full") || lower.contains("max") || lower.contains("up") || lower.contains("down"))) ||
+                    lower == "open youtube" || lower == "youtube kholo" ||
+                    lower == "open whatsapp" || lower == "whatsapp kholo" ||
+                    lower == "open camera" || lower == "camera kholo" ||
+                    lower == "open settings" || lower == "settings kholo"
+                )
+            val now = System.currentTimeMillis()
+            if (isInstantCommand && lower != lastPartialCommandText && (now - lastPartialExecutedAt) > 1500L) {
+                lastPartialExecutedAt = now
+                lastPartialCommandText = lower
+                voiceManager.stopListening()
+                _uiState.update { it.copy(partialVoiceText = "", inputText = "") }
+                sendMessage(partial, fromVoice = true)
+            }
         },
         onListeningChanged = { listening ->
             _uiState.update {
