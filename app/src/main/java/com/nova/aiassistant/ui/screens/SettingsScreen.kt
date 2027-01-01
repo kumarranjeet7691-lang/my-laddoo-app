@@ -423,7 +423,7 @@ fun SettingsScreen(
 
             SectionCard(title = "Backup & Restore (1-Tap)") {
                 Text(
-                    "Saara data (exam streak, cycle tracker, steps, water, expenses) phone ke backup file mein save ya restore karo.",
+                    "Partial local snapshot: exam, health aur expense preferences only. Chats, notes, memories aur API keys include nahi hote. File app-specific storage mein hai aur app uninstall hone par delete ho sakti hai — ise full backup mat samajhna.",
                     color = NovaTextSecondary,
                     fontSize = 12.sp
                 )
@@ -451,7 +451,7 @@ fun SettingsScreen(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = NovaEmerald, contentColor = Color(0xFF041118)),
                         modifier = Modifier.weight(1f)
-                    ) { Text("Backup", fontWeight = FontWeight.Bold) }
+                    ) { Text("Save Local Snapshot", fontWeight = FontWeight.Bold) }
                     OutlinedButton(
                         onClick = {
                             runCatching {
@@ -489,7 +489,7 @@ fun SettingsScreen(
                             }
                         },
                         modifier = Modifier.weight(1f)
-                    ) { Text("Restore", color = NovaCyan) }
+                    ) { Text("Restore Snapshot", color = NovaCyan) }
                 }
             }
 
