@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import com.nova.aiassistant.data.AiProvider
 import com.nova.aiassistant.data.AppSettings
 import com.nova.aiassistant.data.MemoryFact
+import com.nova.aiassistant.ui.theme.LaddooThemeId
 import com.nova.aiassistant.ui.theme.NovaBg
 import com.nova.aiassistant.ui.theme.NovaBorder
 import com.nova.aiassistant.ui.theme.NovaCyan
@@ -64,6 +65,9 @@ fun SettingsScreen(
     settings: AppSettings,
     memories: List<MemoryFact>,
     testStatus: String?,
+    currentTheme: LaddooThemeId = LaddooThemeId.MIDNIGHT_CYAN,
+    onThemeChange: (LaddooThemeId) -> Unit = {},
+    onCheckUpdates: () -> Unit = {},
     onSaveSettings: (AppSettings) -> Unit,
     onTestConnection: (AppSettings) -> Unit,
     onAddMemory: (String) -> Unit,
@@ -426,6 +430,47 @@ fun SettingsScreen(
                         },
                         modifier = Modifier.weight(1f)
                     ) { Text("Restore", color = NovaCyan) }
+                }
+            }
+
+            SectionCard(title = "App Theme & Updates (v5.0)") {
+                Text("Apna vibe / theme chuno:", color = NovaTextSecondary, fontSize = 12.sp)
+                Spacer(Modifier.height(8.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LaddooThemeId.entries.chunked(2).forEach { pair ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            pair.forEach { t ->
+                                val selected = t == currentTheme
+                                Row(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (selected) t.swatch.copy(alpha = 0.22f) else NovaSurfaceHigh)
+                                        .border(1.dp, if (selected) t.swatch else NovaBorder, RoundedCornerShape(12.dp))
+                                        .clickable { onThemeChange(t) }
+                                        .padding(horizontal = 10.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    androidx.compose.foundation.layout.Box(
+                                        modifier = Modifier
+                                            .height(14.dp)
+                                            .width(14.dp)
+                                            .clip(RoundedCornerShape(7.dp))
+                                            .background(t.swatch)
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(t.label, color = NovaTextPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = onCheckUpdates,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Check for Updates (v5.0.0 • GitHub)", color = NovaCyan, fontWeight = FontWeight.Bold)
                 }
             }
 

@@ -571,6 +571,102 @@ fun HealthScreen(
                     Text("Test Cycle Alert Abhi Bhejo", color = NovaRose, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
+
+            // 7-Day Weekly Progress Chart
+            var chartMetric by remember { mutableIntStateOf(0) } // 0=Steps, 1=Water, 2=Study
+            val examPrefsChart = remember { context.getSharedPreferences("laddoo_exam_prefs", Context.MODE_PRIVATE) }
+            val studyMinToday = remember { examPrefsChart.getInt("pomo_minutes_today", 0) }
+            val dayLabels = remember {
+                val fmt = SimpleDateFormat("EEE", Locale.getDefault())
+                List(7) { offset ->
+                    val c = Calendar.getInstance()
+                    c.add(Calendar.DAY_OF_YEAR, -(6 - offset))
+                    fmt.format(c.time).take(2)
+                }
+            }
+            val barValues = remember(chartMetric, stepsToday, waterGlasses, studyMinToday) {
+                val prefKey = when (chartMetric) {
+                    0 -> "hist_steps_"
+                    1 -> "hist_water_"
+                    else -> "hist_study_"
+                }
+                val todayVal = when (chartMetric) {
+                    0 -> stepsToday
+                    1 -> waterGlasses
+                    else -> studyMinToday
+                }
+                val keyFmt = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
+                prefs.edit()
+                    .putInt("hist_steps_$todayKey", stepsToday)
+                    .putInt("hist_water_$todayKey", waterGlasses)
+                    .putInt("hist_study_$todayKey", studyMinToday)
+                    .apply()
+                List(7) { offset ->
+                    if (offset == 6) todayVal
+                    else {
+                        val c = Calendar.getInstance()
+                        c.add(Calendar.DAY_OF_YEAR, -(6 - offset))
+                        prefs.getInt(prefKey + keyFmt.format(c.time), 0)
+                    }
+                }
+            }
+            val maxVal = (barValues.maxOrNull() ?: 1).coerceAtLeast(1)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(NovaSurface)
+                    .border(1.dp, NovaBorder, RoundedCornerShape(18.dp))
+                    .padding(14.dp)
+            ) {
+                Text("7-Day Progress Chart", color = NovaCyan, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0 to "Steps", 1 to "Water", 2 to "Study").forEach { (idx, lbl) ->
+                        val active = chartMetric == idx
+                        Text(
+                            lbl,
+                            color = if (active) Color(0xFF041118) else NovaTextPrimary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(if (active) NovaCyan else NovaSurfaceHigh)
+                                .clickable { chartMetric = idx }
+                                .padding(horizontal = 12.dp, vertical = 5.dp)
+                        )
+                    }
+                }
+                Spacer(Modifier.height(14.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(100.dp),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.Bottom
+                ) {
+                    barValues.forEachIndexed { idx, value ->
+                        val fraction = (value.toFloat() / maxVal).coerceIn(0.06f, 1f)
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("$value", color = NovaTextSecondary, fontSize = 9.sp)
+                            Spacer(Modifier.height(3.dp))
+                            androidx.compose.foundation.layout.Box(
+                                modifier = Modifier
+                                    .width(24.dp)
+                                    .height((70f * fraction).dp)
+                                    .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp))
+                                    .background(
+                                        when (chartMetric) {
+                                            0 -> if (idx == 6) NovaCyan else NovaCyan.copy(alpha = 0.45f)
+                                            1 -> if (idx == 6) NovaEmerald else NovaEmerald.copy(alpha = 0.45f)
+                                            else -> if (idx == 6) NovaViolet else NovaViolet.copy(alpha = 0.45f)
+                                        }
+                                    )
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(dayLabels[idx], color = NovaTextSecondary, fontSize = 10.sp)
+                        }
+                    }
+                }
+            }
             Spacer(Modifier.height(16.dp))
         }
     }

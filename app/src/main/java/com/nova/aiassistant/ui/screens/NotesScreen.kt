@@ -71,6 +71,13 @@ private data class ExpenseEntry(
     val dateKey: String
 )
 
+private data class DiaryEntry(
+    val id: Long,
+    val mood: String,
+    val text: String,
+    val dateKey: String
+)
+
 @Composable
 fun NotesScreen(
     notes: List<NovaNote>,
@@ -112,10 +119,36 @@ fun NotesScreen(
         expPrefs.edit().putString("items", arr.toString()).apply()
     }
 
-    var activeSection by remember { mutableIntStateOf(0) } // 0 = Notes, 1 = Expenses
+    var activeSection by remember { mutableIntStateOf(0) } // 0 = Notes, 1 = Expenses, 2 = Diary
     var showNoteDialog by remember { mutableStateOf(false) }
     var showExpenseDialog by remember { mutableStateOf(false) }
+    var showDiaryDialog by remember { mutableStateOf(false) }
     var expenses by remember { mutableStateOf(loadExpenses()) }
+
+    val diaryPrefs = remember { context.getSharedPreferences("laddoo_diary_prefs", Context.MODE_PRIVATE) }
+    fun loadDiary(): List<DiaryEntry> {
+        val raw = diaryPrefs.getString("entries", "[]") ?: "[]"
+        return runCatching {
+            val arr = JSONArray(raw)
+            List(arr.length()) { i ->
+                val o = arr.getJSONObject(i)
+                DiaryEntry(o.optLong("id"), o.optString("mood", "😊"), o.optString("text"), o.optString("dateKey"))
+            }
+        }.getOrDefault(emptyList())
+    }
+    fun saveDiary(list: List<DiaryEntry>) {
+        val arr = JSONArray()
+        list.forEach {
+            arr.put(JSONObject().apply {
+                put("id", it.id)
+                put("mood", it.mood)
+                put("text", it.text)
+                put("dateKey", it.dateKey)
+            })
+        }
+        diaryPrefs.edit().putString("entries", arr.toString()).apply()
+    }
+    var diaryEntries by remember { mutableStateOf(loadDiary()) }
 
     val todayTotal = expenses.filter { it.dateKey == todayKey }.sumOf { it.amount }
     val monthTotal = expenses.filter { it.dateKey.startsWith(monthPrefix) }.sumOf { it.amount }
@@ -132,10 +165,14 @@ fun NotesScreen(
                     .background(NovaSurface)
                     .padding(horizontal = 18.dp, vertical = 14.dp)
             ) {
-                Text("Notes & Expenses", color = NovaTextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Text("Notes, Kharcha & Diary", color = NovaTextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(0 to "Notes (${notes.size})", 1 to "Kharcha (₹${todayTotal.toInt()})").forEach { (idx, label) ->
+                    listOf(
+                        0 to "Notes (${notes.size})",
+                        1 to "Kharcha (₹${todayTotal.toInt()})",
+                        2 to "Diary (${diaryEntries.size})"
+                    ).forEach { (idx, label) ->
                         val active = activeSection == idx
                         Text(
                             text = label,
@@ -218,7 +255,7 @@ fun NotesScreen(
                         }
                     }
                 }
-            } else {
+            } else if (activeSection == 1) {
                 // Expense Summary + List
                 Row(
                     modifier = Modifier
@@ -296,12 +333,65 @@ fun NotesScreen(
                         }
                     }
                 }
+            } else {
+                // Private Diary / Journal
+                if (diaryEntries.isEmpty()) {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Text("📔", fontSize = 48.sp)
+                        Spacer(Modifier.height(8.dp))
+                        Text("Apni personal diary yahan likho (PIN locked!)", color = NovaTextSecondary, fontSize = 14.sp)
+                    }
+                } else {
+                    LazyColumn(
+                        contentPadding = PaddingValues(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(diaryEntries.sortedByDescending { it.id }, key = { it.id }) { entry ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(NovaSurfaceHigh)
+                                    .border(1.dp, NovaBorder, RoundedCornerShape(16.dp))
+                                    .padding(14.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("${entry.mood}  ${entry.dateKey}", color = NovaCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                    IconButton(
+                                        onClick = {
+                                            val next = diaryEntries.filterNot { it.id == entry.id }
+                                            diaryEntries = next
+                                            saveDiary(next)
+                                        },
+                                        modifier = Modifier.size(28.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Delete", tint = NovaRose, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Text(entry.text, color = NovaTextPrimary, fontSize = 14.sp, lineHeight = 20.sp)
+                            }
+                        }
+                    }
+                }
             }
         }
 
         FloatingActionButton(
             onClick = {
-                if (activeSection == 0) showNoteDialog = true else showExpenseDialog = true
+                when (activeSection) {
+                    0 -> showNoteDialog = true
+                    1 -> showExpenseDialog = true
+                    else -> showDiaryDialog = true
+                }
             },
             containerColor = NovaCyan,
             contentColor = Color(0xFF041118),
@@ -369,6 +459,52 @@ fun NotesScreen(
                 },
                 dismissButton = {
                     TextButton(onClick = { showExpenseDialog = false }) { Text("Cancel", color = NovaTextSecondary) }
+                }
+            )
+        }
+        if (showDiaryDialog) {
+            var mood by remember { mutableStateOf("😊") }
+            var body by remember { mutableStateOf("") }
+            AlertDialog(
+                onDismissRequest = { showDiaryDialog = false },
+                containerColor = NovaSurface,
+                title = { Text("Aaj ki Diary", color = NovaTextPrimary) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            listOf("😊", "😌", "💪", "😴", "😔").forEach { em ->
+                                Text(
+                                    em,
+                                    fontSize = 22.sp,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (mood == em) NovaCyan.copy(alpha = 0.25f) else NovaSurfaceHigh)
+                                        .clickable { mood = em }
+                                        .padding(6.dp)
+                                )
+                            }
+                        }
+                        OutlinedTextField(
+                            value = body,
+                            onValueChange = { body = it },
+                            label = { Text("Aaj kya hua? Likh ya bol kar save karo...") },
+                            minLines = 4,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (body.isNotBlank()) {
+                            val next = diaryEntries + DiaryEntry(System.currentTimeMillis(), mood, body.trim(), todayKey)
+                            diaryEntries = next
+                            saveDiary(next)
+                        }
+                        showDiaryDialog = false
+                    }) { Text("Save", color = NovaCyan, fontWeight = FontWeight.Bold) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDiaryDialog = false }) { Text("Cancel", color = NovaTextSecondary) }
                 }
             )
         }
