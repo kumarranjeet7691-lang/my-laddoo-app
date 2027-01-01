@@ -72,6 +72,9 @@ class MainActivity : ComponentActivity() {
         if (healthPrefs.getBoolean("water_reminder_enabled", true)) {
             HealthReminderReceiver.scheduleWaterReminders(this)
         }
+        if (healthPrefs.getBoolean("period_reminder_enabled", true)) {
+            HealthReminderReceiver.schedulePeriodReminders(this)
+        }
 
         // Unlock only with a verified 4-digit PIN from encrypted storage.
         val lockPrefs = getSharedPreferences("laddoo_lock_prefs", MODE_PRIVATE)
