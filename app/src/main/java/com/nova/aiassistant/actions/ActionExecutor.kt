@@ -73,6 +73,11 @@ class ActionExecutor(
                 Pair("Volume mute kar diya hai.", badge)
             }
 
+            lower.contains("volume") && (lower.contains("max") || lower.contains("full")) -> {
+                val badge = execute(JSONObject().put("type", "volume").put("level", "max"))
+                Pair("Volume full kar diya hai.", badge)
+            }
+
             lower.contains("volume") && (lower.contains("up") || lower.contains("badha") || lower.contains("high")) -> {
                 val badge = execute(JSONObject().put("type", "volume").put("level", "up"))
                 Pair("Volume badha diya hai.", badge)
@@ -81,6 +86,47 @@ class ActionExecutor(
             lower.contains("volume") && (lower.contains("down") || lower.contains("kam") || lower.contains("low")) -> {
                 val badge = execute(JSONObject().put("type", "volume").put("level", "down"))
                 Pair("Volume kam kar diya hai.", badge)
+            }
+
+            lower.contains("alarm") -> {
+                val m = Regex("""(\d{1,2})(?::(\d{2}))?""").find(lower)
+                if (m != null) {
+                    var hour = m.groupValues[1].toIntOrNull() ?: 7
+                    val minute = m.groupValues[2].toIntOrNull() ?: 0
+                    if ((lower.contains("sham") || lower.contains("raat") || lower.contains("pm")) && hour < 12) {
+                        hour += 12
+                    }
+                    if (lower.contains("subah") || lower.contains("am")) {
+                        if (hour == 12) hour = 0
+                    }
+                    val badge = execute(
+                        JSONObject().put("type", "alarm").put("hour", hour).put("minute", minute).put("label", "My Laddoo Alarm")
+                    )
+                    Pair("Alarm set kar diya ${String.format(Locale.getDefault(), "%02d:%02d", hour, minute)} ka!", badge)
+                } else null
+            }
+
+            lower.contains("timer") -> {
+                val m = Regex("""(\d+)\s*(min|minute|minutes|sec|second|seconds|ghanta|hour)?""").find(lower)
+                if (m != null) {
+                    val value = m.groupValues[1].toIntOrNull() ?: 1
+                    val unit = m.groupValues[2]
+                    val seconds = when {
+                        unit.startsWith("sec") -> value
+                        unit.startsWith("ghant") || unit.startsWith("hour") -> value * 3600
+                        else -> value * 60
+                    }
+                    val badge = execute(JSONObject().put("type", "timer").put("seconds", seconds).put("label", "My Laddoo Timer"))
+                    Pair("$value ${unit.ifBlank { "minute" }} ka timer laga diya!", badge)
+                } else null
+            }
+
+            lower.startsWith("call ") -> {
+                val digits = lower.removePrefix("call ").filter { it.isDigit() || it == '+' }
+                if (digits.length >= 3) {
+                    val badge = execute(JSONObject().put("type", "dial").put("number", digits))
+                    Pair("Dialer open kar diya: $digits", badge)
+                } else null
             }
 
             lower.startsWith("note ") || lower.startsWith("note:") -> {
