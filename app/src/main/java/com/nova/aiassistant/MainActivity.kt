@@ -14,8 +14,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.Hub
-import androidx.compose.material.icons.rounded.NoteAlt
 import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Icon
@@ -43,6 +43,7 @@ import com.nova.aiassistant.ui.MainViewModel
 import com.nova.aiassistant.ui.screens.AiHubScreen
 import com.nova.aiassistant.ui.screens.ChatScreen
 import com.nova.aiassistant.ui.screens.ExamsScreen
+import com.nova.aiassistant.ui.screens.HealthScreen
 import com.nova.aiassistant.ui.screens.NotesScreen
 import com.nova.aiassistant.ui.screens.SettingsScreen
 import com.nova.aiassistant.ui.theme.NovaBg
@@ -81,7 +82,7 @@ private fun NovaMainScaffold(vm: MainViewModel = viewModel()) {
         NavTab("Chat", Icons.Rounded.AutoAwesome),
         NavTab("AI Hub", Icons.Rounded.Hub),
         NavTab("Exams", Icons.Rounded.School),
-        NavTab("Notes", Icons.Rounded.NoteAlt),
+        NavTab("Health", Icons.Rounded.Favorite),
         NavTab("Settings", Icons.Rounded.Settings)
     )
 
@@ -165,6 +166,7 @@ private fun NovaMainScaffold(vm: MainViewModel = viewModel()) {
                     onSpeakMessage = vm::speakMessage,
                     onStopSpeaking = vm::stopSpeaking,
                     onClearChat = vm::clearChat,
+                    onOpenNotes = { selectedTab = 5 },
                     onOpenSettings = { selectedTab = 4 }
                 )
 
@@ -185,11 +187,11 @@ private fun NovaMainScaffold(vm: MainViewModel = viewModel()) {
                     onSpeakText = vm::speakMessage
                 )
 
-                3 -> NotesScreen(
-                    notes = state.notes,
-                    onAddNote = vm::addNote,
-                    onToggleDone = vm::toggleNote,
-                    onDeleteNote = vm::deleteNote
+                3 -> HealthScreen(
+                    onAskHealthChat = { prompt ->
+                        selectedTab = 0
+                        vm.sendMessage(prompt)
+                    }
                 )
 
                 4 -> SettingsScreen(
@@ -200,6 +202,13 @@ private fun NovaMainScaffold(vm: MainViewModel = viewModel()) {
                     onTestConnection = vm::testConnection,
                     onAddMemory = vm::addMemory,
                     onDeleteMemory = vm::deleteMemory
+                )
+
+                5 -> NotesScreen(
+                    notes = state.notes,
+                    onAddNote = vm::addNote,
+                    onToggleDone = vm::toggleNote,
+                    onDeleteNote = vm::deleteNote
                 )
             }
         }
