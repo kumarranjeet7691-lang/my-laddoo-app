@@ -22,6 +22,9 @@ class SearchRelevanceRegressionTest {
         assertFalse(helper.isSearchWorthy("namaste kaise ho bhai"))
         assertFalse(helper.isSearchWorthy("thanks yaar"))
         assertFalse(helper.isSearchWorthy("good morning dost"))
+        assertFalse(helper.isSearchWorthy("hello bro how are you"))
+        assertFalse(helper.isSearchWorthy("kya chal raha hai bhai"))
+        assertFalse(helper.isSearchWorthy("aur bata kya haal hai"))
     }
 
     @Test
@@ -29,6 +32,7 @@ class SearchRelevanceRegressionTest {
         assertTrue(helper.isSearchWorthy("Asha Bhosle ke songs batao"))
         assertTrue(helper.isSearchWorthy("SSC CGL 2027 notification"))
         assertTrue(helper.isSearchWorthy("Reserve Bank of India governor"))
+        assertTrue(helper.isSearchWorthy("What is the capital of India?"))
     }
 
     @Test
