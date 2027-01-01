@@ -3,6 +3,7 @@ package com.nova.aiassistant.ui.screens
 import android.content.Context
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -86,6 +87,7 @@ fun SettingsScreen(
     var showKey by remember { mutableStateOf(false) }
     var newMemory by remember { mutableStateOf("") }
     val context = LocalContext.current
+    val uriHandler = LocalUriHandler.current
     val lockPrefs = remember { context.getSharedPreferences("laddoo_lock_prefs", Context.MODE_PRIVATE) }
     val pinStore = remember(context) { AppLockPinStore(context) }
     var pinCode by remember { mutableStateOf(pinStore.loadPin()) }
@@ -187,6 +189,33 @@ fun SettingsScreen(
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(4.dp))
+                val providerKeyPage = when (provider) {
+                    AiProvider.GEMINI -> "https://aistudio.google.com/apikey"
+                    AiProvider.GROQ -> "https://console.groq.com/keys"
+                    AiProvider.OPENROUTER -> "https://openrouter.ai/settings/keys"
+                    AiProvider.DEEPSEEK -> "https://platform.deepseek.com/api_keys"
+                    AiProvider.QWEN -> "https://dashscope.console.aliyun.com/apiKey"
+                    AiProvider.OPENAI -> "https://platform.openai.com/api-keys"
+                }
+                OutlinedButton(
+                    onClick = {
+                        runCatching { uriHandler.openUri(providerKeyPage) }
+                            .onFailure { Toast.makeText(context, "Browser open nahi ho saka.", Toast.LENGTH_SHORT).show() }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Get ${provider.displayName} API Key")
+                }
+                Text(
+                    text = if (provider.isFreeTier) {
+                        "Free-tier quota provider ke account aur model ke hisaab se limited hota hai. Billing enable karna zaroori nahi—free quota khatam ho toh requests ruk sakti hain."
+                    } else {
+                        "Is provider par usage paid ho sakta hai. Billing aur pricing provider ke console mein verify karo."
+                    },
+                    color = NovaTextSecondary,
+                    fontSize = 10.sp
                 )
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(
