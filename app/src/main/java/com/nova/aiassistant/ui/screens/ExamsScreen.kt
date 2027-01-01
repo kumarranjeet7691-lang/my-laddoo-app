@@ -125,6 +125,12 @@ fun ExamsScreen(
     var streak by remember { mutableIntStateOf(prefs.getInt("streak", 0)) }
     var lastDoneDate by remember { mutableStateOf(prefs.getString("last_done_date", "") ?: "") }
     var dailyNotifEnabled by remember { mutableStateOf(prefs.getBoolean("daily_notif_enabled", true)) }
+    var countdownDays by remember { mutableIntStateOf(prefs.getInt("exam_countdown_days", 90)) }
+    var mockActive by remember { mutableStateOf(false) }
+    var mockScore by remember { mutableIntStateOf(0) }
+    var mockAnswered by remember { mutableIntStateOf(0) }
+    var mockTimeLeft by remember { mutableIntStateOf(60) }
+    var bestMockScore by remember { mutableIntStateOf(prefs.getInt("best_mock_score", 0)) }
 
     var checkedSet by remember {
         mutableStateOf(
@@ -153,6 +159,21 @@ fun ExamsScreen(
                 lastUpdatedLabel = fetcher.lastUpdatedDate()
             }
             isUpdatingQuiz = false
+        }
+    }
+
+    LaunchedEffect(mockActive) {
+        while (mockActive && mockTimeLeft > 0) {
+            kotlinx.coroutines.delay(1000L)
+            mockTimeLeft -= 1
+            if (mockTimeLeft == 0) {
+                mockActive = false
+                if (mockScore > bestMockScore) {
+                    bestMockScore = mockScore
+                    prefs.edit().putInt("best_mock_score", bestMockScore).apply()
+                }
+                Toast.makeText(context, "Time Up! Score: $mockScore / $mockAnswered", Toast.LENGTH_LONG).show()
+            }
         }
     }
 
@@ -259,6 +280,83 @@ fun ExamsScreen(
                         text = if (doneToday) "Aaj ki Padhai Complete! ✅ ($streak Day Streak)" else "Aaj ki Padhai Complete Mark Karo",
                         fontWeight = FontWeight.Bold,
                         fontSize = 13.sp
+                    )
+                }
+            }
+
+            // Exam Countdown & Timed Mock Test Card
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(NovaSurface)
+                        .border(1.dp, NovaBorder, RoundedCornerShape(18.dp))
+                        .padding(14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("$targetExam Countdown", color = NovaCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                    Spacer(Modifier.height(4.dp))
+                    Text("$countdownDays Days", color = NovaTextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(-1 to "-1", 7 to "+7", 30 to "+30").forEach { (d, lbl) ->
+                            Text(
+                                lbl,
+                                color = NovaCyan,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(NovaSurfaceHigh)
+                                    .clickable {
+                                        countdownDays = (countdownDays + d).coerceIn(1, 730)
+                                        prefs.edit().putInt("exam_countdown_days", countdownDays).apply()
+                                    }
+                                    .padding(horizontal = 7.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
+                }
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(NovaSurface)
+                        .border(1.dp, NovaBorder, RoundedCornerShape(18.dp))
+                        .padding(14.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text("60s Mock Sprint", color = NovaViolet, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        if (mockActive) "${mockTimeLeft}s • $mockScore/$mockAnswered" else "Best: $bestMockScore",
+                        color = if (mockActive) NovaAmber else NovaTextPrimary,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (mockActive) "Stop" else "Start Mock",
+                        color = Color(0xFF041118),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (mockActive) NovaRose else NovaCyan)
+                            .clickable {
+                                if (mockActive) {
+                                    mockActive = false
+                                } else {
+                                    mockScore = 0
+                                    mockAnswered = 0
+                                    mockTimeLeft = 60
+                                    quizIdx = 0
+                                    selectedOption = -1
+                                    mockActive = true
+                                }
+                            }
+                            .padding(horizontal = 12.dp, vertical = 5.dp)
                     )
                 }
             }
@@ -436,7 +534,13 @@ fun ExamsScreen(
                             .clip(RoundedCornerShape(10.dp))
                             .background(bg)
                             .border(1.dp, borderCol, RoundedCornerShape(10.dp))
-                            .clickable(enabled = selectedOption == -1) { selectedOption = idx }
+                            .clickable(enabled = selectedOption == -1) {
+                                selectedOption = idx
+                                if (mockActive) {
+                                    mockAnswered += 1
+                                    if (idx == currentQuiz.correctIndex) mockScore += 1
+                                }
+                            }
                             .padding(horizontal = 12.dp, vertical = 10.dp)
                     )
                 }
