@@ -2,16 +2,26 @@ package com.nova.aiassistant.data
 
 import android.content.Context
 import android.content.SharedPreferences
+import com.nova.aiassistant.security.SecureKeyStore
 
 class NovaPreferences(context: Context) {
     private val prefs: SharedPreferences =
         context.getSharedPreferences("nova_ai_prefs", Context.MODE_PRIVATE)
+    private val secureStore = SecureKeyStore(context)
 
     fun loadSettings(): AppSettings {
-        val provider = AiProvider.fromId(prefs.getString(KEY_PROVIDER, AiProvider.GEMINI.id))
+        val provider = AiProvider.fromId(prefs.getString(KEY_PROVIDER, AiProvider.DEEPSEEK.id))
+        val storedKey = prefs.getString(KEY_API_KEY, "") ?: ""
+        val plainKey = secureStore.decrypt(storedKey)
+
+        // Transparently upgrade any legacy plaintext API key to Tink AES-256-GCM encryption
+        if (plainKey.isNotBlank() && !secureStore.isEncrypted(storedKey)) {
+            prefs.edit().putString(KEY_API_KEY, secureStore.encrypt(plainKey)).apply()
+        }
+
         return AppSettings(
             provider = provider,
-            apiKey = prefs.getString(KEY_API_KEY, "") ?: "",
+            apiKey = plainKey,
             model = prefs.getString(KEY_MODEL, provider.defaultModel) ?: provider.defaultModel,
             baseUrl = prefs.getString(KEY_BASE_URL, provider.defaultBaseUrl) ?: provider.defaultBaseUrl,
             voiceLocale = prefs.getString(KEY_VOICE_LOCALE, "en-IN") ?: "en-IN",
@@ -25,9 +35,12 @@ class NovaPreferences(context: Context) {
     }
 
     fun saveSettings(settings: AppSettings) {
+        val trimmedKey = settings.apiKey.trim()
+        val encryptedKey = if (trimmedKey.isBlank()) "" else secureStore.encrypt(trimmedKey)
+
         prefs.edit()
             .putString(KEY_PROVIDER, settings.provider.id)
-            .putString(KEY_API_KEY, settings.apiKey.trim())
+            .putString(KEY_API_KEY, encryptedKey)
             .putString(KEY_MODEL, settings.model.trim().ifEmpty { settings.provider.defaultModel })
             .putString(KEY_BASE_URL, settings.baseUrl.trim().ifEmpty { settings.provider.defaultBaseUrl })
             .putString(KEY_VOICE_LOCALE, settings.voiceLocale)
