@@ -1127,6 +1127,218 @@ fun ExamsScreen(
                 }
             }
 
+            // #11 Weakness Heatmap + #12 "Sirf 2 Ghante Hain" + #16 Formula Vault + #17 Daily 10 Vocab + #20 Weekly Report Card
+            var twoHourPlan by remember { mutableStateOf("") }
+            var showWeeklyReport by remember { mutableStateOf(false) }
+            val vocabLearnedKey = "vocab_done_$todayKey"
+            var vocabDoneSet by remember {
+                mutableStateOf(prefs.getStringSet(vocabLearnedKey, emptySet())?.toSet() ?: emptySet())
+            }
+            val dailyVocab = listOf(
+                "Ubiquitous" to "Har jagah maujood (Syn: Omnipresent)",
+                "Ephemeral" to "Thodi der tikne wala (Syn: Transient)",
+                "Meticulous" to "Bahut dhyan dene wala (Syn: Thorough)",
+                "Pragmatic" to "Practical soch wala (Syn: Realistic)",
+                "Resilient" to "Musibat ke baad ubharne wala (Syn: Tough)",
+                "Candid" to "Saaf aur sach bolne wala (Syn: Frank)",
+                "Diligent" to "Mehanti aur lagatar (Syn: Hardworking)",
+                "Alleviate" to "Dard/pareshani kam karna (Syn: Relieve)",
+                "Benevolent" to "Dayalu aur madadgar (Syn: Kind)",
+                "Ambiguous" to "Jo clear na ho (Syn: Unclear)"
+            )
+            val formulaShortcuts = listOf(
+                "Percentage Change" to "((New - Old) / Old) × 100",
+                "Successive % (a, b)" to "a + b + (a×b)/100",
+                "Profit %" to "(Profit / CP) × 100  |  SP = CP × (100+P)/100",
+                "SI & CI (2 yrs)" to "SI = PRT/100  |  CI - SI = P(R/100)²",
+                "Avg Speed (equal dist)" to "2xy / (x + y)",
+                "Algebra" to "a² - b² = (a+b)(a-b) | (a+b)² = a²+b²+2ab",
+                "Trig Basics" to "sin²θ + cos²θ = 1 | sec²θ - tan²θ = 1",
+                "Cylinder Volume" to "πr²h  |  Cone = ⅓πr²h  |  Sphere = ⁴⁄₃πr³"
+            )
+
+            // #11 Weakness Heatmap Grid
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(androidx.compose.material3.MaterialTheme.colorScheme.surface)
+                    .border(1.dp, androidx.compose.material3.MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("Weakness Heatmap", color = androidx.compose.material3.MaterialTheme.colorScheme.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("🟢 Strong/Done  •  🟡 In Progress  •  🔴 Weak / Focus", color = NovaTextSecondary, fontSize = 10.sp)
+                syllabusMap.entries.chunked(3).forEach { rowItems ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                        rowItems.forEach { (topic, st) ->
+                            val bg = when (st) {
+                                "Completed" -> NovaEmerald.copy(alpha = 0.25f)
+                                "Needs Improvement" -> NovaRose.copy(alpha = 0.30f)
+                                "Learning", "Practicing", "Revision" -> NovaAmber.copy(alpha = 0.22f)
+                                else -> NovaSurfaceHigh
+                            }
+                            val txt = when (st) {
+                                "Completed" -> NovaEmerald
+                                "Needs Improvement" -> NovaRose
+                                "Learning", "Practicing", "Revision" -> NovaAmber
+                                else -> NovaTextSecondary
+                            }
+                            Text(
+                                topic.substringAfter(": ").take(12),
+                                color = txt,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(bg)
+                                    .padding(horizontal = 6.dp, vertical = 7.dp),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                            )
+                        }
+                    }
+                }
+            }
+
+            // #12 "Sirf 2 Ghante Hain" High-ROI Mode
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Brush.linearGradient(listOf(Color(0xFF2B1C52), Color(0xFF171126))))
+                    .border(1.dp, androidx.compose.material3.MaterialTheme.colorScheme.primary.copy(alpha = 0.5f), RoundedCornerShape(18.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Sirf 2 Ghante Hain? ⚡", color = androidx.compose.material3.MaterialTheme.colorScheme.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Make Plan",
+                        color = Color(0xFF041118),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(androidx.compose.material3.MaterialTheme.colorScheme.primary)
+                            .clickable {
+                                val weakTop = syllabusMap.entries.firstOrNull { it.value == "Needs Improvement" || it.value == "Not Started" }?.key ?: "Maths PYQs"
+                                twoHourPlan = "⚡ 120-Min Emergency SSC Plan:\n• 45 min: $weakTop (High-ROI PYQs)\n• 30 min: English Vocab + Cloze Test\n• 25 min: Reasoning Speed Set (25 Qs)\n• 20 min: Error Notebook + Daily Current Affairs"
+                                onSpeakText("Sirf do ghante hain toh 45 minute weak topic PYQ, 30 minute English, 25 minute Reasoning aur 20 minute Error Notebook revise karo.")
+                            }
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+                if (twoHourPlan.isNotBlank()) {
+                    Text(twoHourPlan, color = NovaTextPrimary, fontSize = 12.sp, lineHeight = 18.sp)
+                } else {
+                    Text("Kam time mein sabse best high-score SSC plan generate karo.", color = NovaTextSecondary, fontSize = 11.sp)
+                }
+            }
+
+            // #16 Maths Formula & Shortcut Vault
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(androidx.compose.material3.MaterialTheme.colorScheme.surface)
+                    .border(1.dp, androidx.compose.material3.MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text("Maths Formula & Shortcut Vault", color = NovaAmber, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                formulaShortcuts.forEach { (name, formula) ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant)
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
+                    ) {
+                        Text(name, color = NovaAmber, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(formula, color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface, fontSize = 11.sp)
+                    }
+                }
+            }
+
+            // #17 Daily 10 Vocabulary Builder
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(androidx.compose.material3.MaterialTheme.colorScheme.surface)
+                    .border(1.dp, androidx.compose.material3.MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text("Daily 10 SSC Vocab (${vocabDoneSet.size}/10 Learned)", color = NovaEmerald, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                dailyVocab.forEach { (word, meaning) ->
+                    val learned = word in vocabDoneSet
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(if (learned) NovaEmerald.copy(alpha = 0.14f) else androidx.compose.material3.MaterialTheme.colorScheme.surfaceVariant)
+                            .clickable {
+                                val next = if (learned) vocabDoneSet - word else vocabDoneSet + word
+                                vocabDoneSet = next
+                                prefs.edit().putStringSet(vocabLearnedKey, next).apply()
+                            }
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(word, color = if (learned) NovaEmerald else androidx.compose.material3.MaterialTheme.colorScheme.onSurface, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Text(meaning, color = NovaTextSecondary, fontSize = 10.sp)
+                        }
+                        Text(if (learned) "✓" else "○", color = if (learned) NovaEmerald else NovaTextSecondary, fontSize = 14.sp)
+                    }
+                }
+            }
+
+            // #20 Weekly Report Card (Real Saved Data)
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(androidx.compose.material3.MaterialTheme.colorScheme.surface)
+                    .border(1.dp, androidx.compose.material3.MaterialTheme.colorScheme.outline, RoundedCornerShape(18.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Sunday Weekly Report Card", color = androidx.compose.material3.MaterialTheme.colorScheme.primary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        if (showWeeklyReport) "Hide" else "Generate",
+                        color = Color(0xFF041118),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(androidx.compose.material3.MaterialTheme.colorScheme.primary)
+                            .clickable { showWeeklyReport = !showWeeklyReport }
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+                if (showWeeklyReport) {
+                    val hp = context.getSharedPreferences("laddoo_health_prefs", Context.MODE_PRIVATE)
+                    Text(
+                        "• Study Streak: $streak days\n" +
+                            "• Study Focus Today: $studyMinutesToday min\n" +
+                            "• Syllabus Completed: $sylDoneCount/${sylTopics.size} ($sylPct%)\n" +
+                            "• Best Mock Sprint: $bestMockScore  |  Best Typing: $bestWpm WPM\n" +
+                            "• Error Notebook Items: ${errorNotebook.size}\n" +
+                            "• Today's Steps: ${hp.getInt("steps_today", 0)}  |  Water: ${hp.getInt("water_glasses", 0)}/8\n" +
+                            "• Vocab Mastered Today: ${vocabDoneSet.size}/10",
+                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurface,
+                        fontSize = 12.sp,
+                        lineHeight = 19.sp
+                    )
+                }
+            }
+
             // Daily Study Checklist
             Column(
                 modifier = Modifier
