@@ -112,7 +112,7 @@ fun HealthScreen(
     }
 
     var lastPeriodMillis by remember { mutableLongStateOf(prefs.getLong("last_period_ms", 0L)) }
-    var cycleLength by remember { mutableIntStateOf(prefs.getInt("cycle_length", 28)) }
+    var cycleLength by remember { mutableIntStateOf(prefs.getInt("cycle_length", 28).coerceIn(21, 40)) }
     var stepsToday by remember { mutableIntStateOf(prefs.getInt("steps_today", 0)) }
     var waterGlasses by remember { mutableIntStateOf(prefs.getInt("water_glasses", 0)) }
     var sleepHours by remember { mutableIntStateOf(prefs.getInt("sleep_hours", 7)) }
@@ -206,11 +206,14 @@ fun HealthScreen(
                         timeInMillis = lastPeriodMillis
                         add(Calendar.DAY_OF_YEAR, ((daysPassed / cycleLength) + 1) * cycleLength)
                     }
+                    // Rough estimate only: ovulation is often approximated around
+                    // 14 days before the next period, but real cycles vary.
+                    val estimatedOvulationDay = (cycleLength - 14).coerceIn(7, cycleLength - 3)
                     val phase = when {
-                        cycleDay in 1..5 -> "Period Phase"
-                        cycleDay in 6..12 -> "Follicular Phase"
-                        cycleDay in 13..16 -> "Ovulation Window (Est.)"
-                        else -> "Luteal Phase"
+                        cycleDay in 1..5 -> "Period Phase (Est.)"
+                        cycleDay in (estimatedOvulationDay - 1)..(estimatedOvulationDay + 1) -> "Ovulation Window (Est.)"
+                        cycleDay < estimatedOvulationDay - 1 -> "Follicular Phase (Est.)"
+                        else -> "Luteal Phase (Est.)"
                     }
 
                     Row(
@@ -231,6 +234,11 @@ fun HealthScreen(
                         "Last logged: ${dateFmt.format(Date(lastPeriodMillis))} • Cycle: $cycleLength days (estimate only)",
                         color = NovaTextSecondary,
                         fontSize = 11.sp
+                    )
+                    Text(
+                        "Cycle and ovulation dates are rough estimates, not contraception or medical advice.",
+                        color = NovaTextSecondary,
+                        fontSize = 9.sp
                     )
                 }
 
