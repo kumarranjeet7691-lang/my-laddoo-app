@@ -60,6 +60,62 @@ class AiClient {
             userMessage = "Reply with only: Connected OK"
         )
 
+    suspend fun solveImageWithGemini(
+        settings: AppSettings,
+        jpegBase64: String,
+        prompt: String
+    ): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val apiKey = settings.apiKey.trim()
+            require(apiKey.isNotEmpty() && settings.provider == AiProvider.GEMINI) {
+                "Photo Doubt Solver ke liye Settings mein Google Gemini API key daalo (free hai!)."
+            }
+            val base = settings.baseUrl.trimEnd('/')
+            val model = settings.model.trim().ifEmpty { AiProvider.GEMINI.defaultModel }
+            val url = "$base/v1beta/models/$model:generateContent?key=$apiKey"
+
+            val parts = JSONArray()
+                .put(JSONObject().put("text", prompt))
+                .put(
+                    JSONObject().put(
+                        "inline_data",
+                        JSONObject()
+                            .put("mime_type", "image/jpeg")
+                            .put("data", jpegBase64)
+                    )
+                )
+
+            val payload = JSONObject().apply {
+                put("contents", JSONArray().put(JSONObject().put("parts", parts)))
+            }
+
+            val req = Request.Builder()
+                .url(url)
+                .post(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+
+            httpClient.newCall(req).execute().use { resp ->
+                val bodyStr = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    val errMsg = runCatching {
+                        JSONObject(bodyStr).getJSONObject("error").getString("message")
+                    }.getOrDefault("HTTP ${resp.code}")
+                    throw IllegalStateException("Vision error: $errMsg")
+                }
+                val text = JSONObject(bodyStr)
+                    .optJSONArray("candidates")
+                    ?.optJSONObject(0)
+                    ?.optJSONObject("content")
+                    ?.optJSONArray("parts")
+                    ?.optJSONObject(0)
+                    ?.optString("text")
+                    .orEmpty()
+                if (text.isBlank()) throw IllegalStateException("Photo se jawab nahi mila.")
+                text.trim()
+            }
+        }
+    }
+
     private fun buildSystemPrompt(settings: AppSettings, memories: List<MemoryFact>): String {
         val now = SimpleDateFormat("EEEE, d MMM yyyy, hh:mm a", Locale.getDefault()).format(Date())
         val memoryBlock = if (memories.isEmpty()) {
