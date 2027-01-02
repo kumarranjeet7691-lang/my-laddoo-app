@@ -23,9 +23,9 @@ data class ExamQuizItem(
 )
 
 /**
- * Provides a curated SSC CGL-style English practice bank across Quant, Reasoning,
- * English, General Awareness, and Computer Knowledge, plus daily-rotating
- * general-knowledge practice fetched from Open Trivia DB.
+ * Provides a Maths-first curated SSC CGL-style English practice bank (20 Quant questions
+ * with fast exam shortcuts, plus Reasoning, English, General Awareness, and Computer),
+ * along with daily-rotating general-knowledge practice from Open Trivia DB.
  *
  * Clearly labeled as Practice Material — not claimed as verified official SSC PYQs.
  */
@@ -36,43 +36,150 @@ class ExamQuestionFetcher(context: Context) {
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
 
-    fun builtInPracticeBank(): List<ExamQuizItem> = listOf(
-        // Quantitative Aptitude
+    fun mathsPracticeBank(): List<ExamQuizItem> = listOf(
         ExamQuizItem(
-            exam = "SSC Practice • Quant",
-            question = "If an article is sold for ₹720 at a 20% profit, what is its cost price?",
+            exam = "SSC Maths • Profit & Loss",
+            question = "An article is sold for ₹720 at a 20% profit. What is its cost price?",
             options = listOf("₹560", "₹576", "₹600", "₹620"),
             correctIndex = 2,
-            explanation = "Cost Price = 720 / 1.20 = ₹600."
+            explanation = "Shortcut: CP = SP × 100 / (100 + P%) = 720 × 100 / 120 = ₹600."
         ),
         ExamQuizItem(
-            exam = "SSC Practice • Quant",
-            question = "If x + 1/x = 5, what is the value of x² + 1/x²?",
-            options = listOf("21", "23", "25", "27"),
+            exam = "SSC Maths • Profit & Loss",
+            question = "A shopkeeper offers two successive discounts of 20% and 10%. What is the single equivalent discount?",
+            options = listOf("28%", "30%", "27%", "26%"),
+            correctIndex = 0,
+            explanation = "Shortcut: D = a + b − (ab/100) = 20 + 10 − 2 = 28%."
+        ),
+        ExamQuizItem(
+            exam = "SSC Maths • Percentage",
+            question = "If the price of sugar increases by 25%, by what percent must a family reduce consumption to keep expenditure unchanged?",
+            options = listOf("15%", "20%", "22%", "25%"),
             correctIndex = 1,
-            explanation = "(x + 1/x)² = x² + 1/x² + 2 ⇒ x² + 1/x² = 25 − 2 = 23."
+            explanation = "Shortcut: Reduction = [R / (100 + R)] × 100 = 25/125 × 100 = 20%."
         ),
         ExamQuizItem(
-            exam = "SSC Practice • Quant",
-            question = "A and B can complete a task in 12 and 18 days respectively. Working together, how many days will they take?",
-            options = listOf("6.5 days", "7.2 days", "8 days", "9 days"),
+            exam = "SSC Maths • Percentage",
+            question = "If A's income is 20% more than B's, then B's income is what percent less than A's?",
+            options = listOf("16.67%", "18%", "20%", "25%"),
+            correctIndex = 0,
+            explanation = "Shortcut: [20 / (100 + 20)] × 100 = 100/6 = 16.67%."
+        ),
+        ExamQuizItem(
+            exam = "SSC Maths • Ratio",
+            question = "If A : B = 2 : 3 and B : C = 4 : 5, what is A : B : C?",
+            options = listOf("2 : 3 : 5", "8 : 12 : 15", "6 : 9 : 15", "8 : 10 : 15"),
             correctIndex = 1,
-            explanation = "Combined rate = 1/12 + 1/18 = 5/36 per day ⇒ Time = 36/5 = 7.2 days."
+            explanation = "Make B equal (LCM 12): A:B = 8:12, B:C = 12:15 ⇒ 8 : 12 : 15."
         ),
         ExamQuizItem(
-            exam = "SSC Practice • Quant",
+            exam = "SSC Maths • SI & CI",
             question = "A sum doubles itself in 8 years at simple interest. What is the annual rate of interest?",
             options = listOf("10%", "12.5%", "15%", "16%"),
             correctIndex = 1,
-            explanation = "SI = P ⇒ P = (P × R × 8)/100 ⇒ R = 100/8 = 12.5%."
+            explanation = "Shortcut: For doubling, R = 100 / T = 100 / 8 = 12.5%."
         ),
         ExamQuizItem(
-            exam = "SSC Practice • Quant",
+            exam = "SSC Maths • SI & CI",
+            question = "What is the difference between CI and SI on ₹10,000 at 10% per annum for 2 years?",
+            options = listOf("₹50", "₹100", "₹150", "₹200"),
+            correctIndex = 1,
+            explanation = "Shortcut (2 yrs): CI − SI = P(R/100)² = 10000 × (10/100)² = ₹100."
+        ),
+        ExamQuizItem(
+            exam = "SSC Maths • Time & Work",
+            question = "A and B can complete a task in 12 and 18 days respectively. Working together, how many days will they take?",
+            options = listOf("6.5 days", "7.2 days", "8 days", "9 days"),
+            correctIndex = 1,
+            explanation = "Shortcut: (A × B)/(A + B) = (12 × 18)/30 = 216/30 = 7.2 days."
+        ),
+        ExamQuizItem(
+            exam = "SSC Maths • Pipes & Cisterns",
+            question = "Pipe A fills a tank in 10 hours and Pipe B empties it in 15 hours. If both open together, in how many hours will the tank fill?",
+            options = listOf("20 hrs", "25 hrs", "30 hrs", "35 hrs"),
+            correctIndex = 2,
+            explanation = "LCM = 30 units. A = +3/hr, B = −2/hr. Net = +1/hr ⇒ 30 hours."
+        ),
+        ExamQuizItem(
+            exam = "SSC Maths • Speed & Distance",
+            question = "A 150 m long train running at 54 km/h crosses a pole in how many seconds?",
+            options = listOf("8 sec", "10 sec", "12 sec", "15 sec"),
+            correctIndex = 1,
+            explanation = "54 km/h = 54 × 5/18 = 15 m/s. Time = 150 / 15 = 10 sec."
+        ),
+        ExamQuizItem(
+            exam = "SSC Maths • Boats & Streams",
+            question = "A boat's speed downstream is 14 km/h and upstream is 8 km/h. What is the speed of the boat in still water?",
+            options = listOf("3 km/h", "6 km/h", "11 km/h", "12 km/h"),
+            correctIndex = 2,
+            explanation = "Shortcut: Still water speed = (Down + Up) / 2 = (14 + 8) / 2 = 11 km/h."
+        ),
+        ExamQuizItem(
+            exam = "SSC Maths • Average",
+            question = "The average of 5 consecutive odd numbers is 27. What is the largest number?",
+            options = listOf("29", "31", "33", "35"),
+            correctIndex = 1,
+            explanation = "For consecutive odd/even numbers, average = middle term (3rd = 27). Largest (5th) = 27 + 4 = 31."
+        ),
+        ExamQuizItem(
+            exam = "SSC Maths • Number System",
+            question = "The LCM of two numbers is 120 and their HCF is 6. If one number is 24, what is the other?",
+            options = listOf("20", "25", "30", "36"),
+            correctIndex = 2,
+            explanation = "Formula: Product = LCM × HCF ⇒ 24 × N = 120 × 6 ⇒ N = 30."
+        ),
+        ExamQuizItem(
+            exam = "SSC Maths • Algebra",
+            question = "If x + 1/x = 5, what is the value of x² + 1/x²?",
+            options = listOf("21", "23", "25", "27"),
+            correctIndex = 1,
+            explanation = "Shortcut: k² − 2 = 5² − 2 = 23."
+        ),
+        ExamQuizItem(
+            exam = "SSC Maths • Algebra",
+            question = "If x + 1/x = 4, what is the value of x³ + 1/x³?",
+            options = listOf("48", "52", "56", "64"),
+            correctIndex = 1,
+            explanation = "Shortcut: k³ − 3k = 64 − 12 = 52."
+        ),
+        ExamQuizItem(
+            exam = "SSC Maths • Trigonometry",
             question = "What is the value of sin²30° + cos²30° + tan²45°?",
             options = listOf("1", "1.5", "2", "2.5"),
             correctIndex = 2,
-            explanation = "sin²θ + cos²θ = 1 and tan45° = 1, so 1 + 1² = 2."
+            explanation = "Identity: sin²θ + cos²θ = 1, tan45° = 1 ⇒ 1 + 1 = 2."
         ),
+        ExamQuizItem(
+            exam = "SSC Maths • Trigonometry",
+            question = "If tan θ = 3/4 (θ acute), what is the value of sin θ + cos θ?",
+            options = listOf("5/7", "7/5", "4/5", "1"),
+            correctIndex = 1,
+            explanation = "Pythagorean triplet (3, 4, 5): sin θ = 3/5, cos θ = 4/5 ⇒ sum = 7/5."
+        ),
+        ExamQuizItem(
+            exam = "SSC Maths • Geometry",
+            question = "The angles of a triangle are in the ratio 2 : 3 : 4. What is the largest angle?",
+            options = listOf("60°", "70°", "80°", "90°"),
+            correctIndex = 2,
+            explanation = "2+3+4 = 9 parts = 180° ⇒ 1 part = 20° ⇒ largest (4 parts) = 80°."
+        ),
+        ExamQuizItem(
+            exam = "SSC Maths • Mensuration",
+            question = "If the radius of a circle is doubled, by what percent does its area increase?",
+            options = listOf("100%", "200%", "300%", "400%"),
+            correctIndex = 2,
+            explanation = "Area ∝ r². Doubling r makes area 4× (increase of 3× = 300%)."
+        ),
+        ExamQuizItem(
+            exam = "SSC Maths • Mensuration",
+            question = "What is the ratio of the volume of a cone to a cylinder of the same base radius and height?",
+            options = listOf("1 : 2", "1 : 3", "2 : 3", "1 : 4"),
+            correctIndex = 1,
+            explanation = "Cone = (1/3)πr²h, Cylinder = πr²h ⇒ Ratio = 1 : 3."
+        )
+    )
+
+    fun builtInPracticeBank(): List<ExamQuizItem> = mathsPracticeBank() + listOf(
         // Reasoning
         ExamQuizItem(
             exam = "SSC Practice • Reasoning",
@@ -83,51 +190,18 @@ class ExamQuestionFetcher(context: Context) {
         ),
         ExamQuizItem(
             exam = "SSC Practice • Reasoning",
-            question = "Book : Author :: Painting : ?",
-            options = listOf("Gallery", "Brush", "Artist", "Canvas"),
-            correctIndex = 2,
-            explanation = "A Book is created by an Author; a Painting is created by an Artist."
-        ),
-        ExamQuizItem(
-            exam = "SSC Practice • Reasoning",
             question = "In a certain code, CAT is written as 3120. How is DOG written in that code?",
             options = listOf("4157", "4167", "3157", "4158"),
             correctIndex = 0,
-            explanation = "Each letter is replaced by its alphabetical position: D=4, O=15, G=7 ⇒ 4157."
+            explanation = "Alphabetical positions: D=4, O=15, G=7 ⇒ 4157."
         ),
-        ExamQuizItem(
-            exam = "SSC Practice • Reasoning",
-            question = "Find the odd one out: Square, Rectangle, Circle, Rhombus",
-            options = listOf("Square", "Rectangle", "Circle", "Rhombus"),
-            correctIndex = 2,
-            explanation = "Square, Rectangle, and Rhombus are polygons with 4 sides; Circle has no straight sides."
-        ),
-        // English Comprehension
+        // English
         ExamQuizItem(
             exam = "SSC Practice • English",
             question = "Choose the correct synonym of 'METICULOUS':",
             options = listOf("Careless", "Thorough", "Hasty", "Vague"),
             correctIndex = 1,
             explanation = "Meticulous means showing great attention to detail; thorough."
-        ),
-        ExamQuizItem(
-            exam = "SSC Practice • English",
-            question = "Choose the meaning of the idiom 'Bite the bullet':",
-            options = listOf(
-                "Avoid a difficult task",
-                "Face a painful or difficult situation bravely",
-                "Speak carelessly",
-                "Celebrate early"
-            ),
-            correctIndex = 1,
-            explanation = "'Bite the bullet' means to endure an unavoidable or unpleasant situation with courage."
-        ),
-        ExamQuizItem(
-            exam = "SSC Practice • English",
-            question = "One-word substitution: 'A person who speaks many languages'",
-            options = listOf("Altruist", "Polyglot", "Stoic", "Pedant"),
-            correctIndex = 1,
-            explanation = "A polyglot knows and uses several languages."
         ),
         ExamQuizItem(
             exam = "SSC Practice • English",
@@ -139,31 +213,16 @@ class ExamQuestionFetcher(context: Context) {
                 "Neither of the boys have present."
             ),
             correctIndex = 1,
-            explanation = "'Neither' is singular and takes a singular verb ('was') with a plural noun after 'of'."
+            explanation = "'Neither' is singular and takes a singular verb ('was')."
         ),
-        // General Awareness — Polity
+        // General Awareness & Computer
         ExamQuizItem(
             exam = "SSC Practice • Polity",
             question = "Fundamental Duties were added to the Indian Constitution by which Amendment?",
             options = listOf("42nd Amendment", "44th Amendment", "52nd Amendment", "86th Amendment"),
             correctIndex = 0,
-            explanation = "The 42nd Constitutional Amendment Act, 1976 added Article 51A on the recommendation of the Swaran Singh Committee."
+            explanation = "42nd Constitutional Amendment Act, 1976 added Article 51A."
         ),
-        ExamQuizItem(
-            exam = "SSC Practice • Polity",
-            question = "Who is the ex-officio Chairman of the Rajya Sabha?",
-            options = listOf("President", "Prime Minister", "Vice President", "Lok Sabha Speaker"),
-            correctIndex = 2,
-            explanation = "Under Article 64 of the Constitution, the Vice President of India serves as the ex-officio Chairman of the Rajya Sabha."
-        ),
-        ExamQuizItem(
-            exam = "SSC Practice • Polity",
-            question = "Which Article deals with the Right to Constitutional Remedies?",
-            options = listOf("Article 14", "Article 19", "Article 21", "Article 32"),
-            correctIndex = 3,
-            explanation = "Article 32 empowers citizens to approach the Supreme Court for enforcement of Fundamental Rights."
-        ),
-        // General Awareness — Economy, History, Geography, Science
         ExamQuizItem(
             exam = "SSC Practice • Economy",
             question = "In which year was the Reserve Bank of India (RBI) established?",
@@ -172,62 +231,20 @@ class ExamQuestionFetcher(context: Context) {
             explanation = "RBI commenced operations on 1 April 1935 under the RBI Act, 1934."
         ),
         ExamQuizItem(
-            exam = "SSC Practice • History",
-            question = "In which year was the First Battle of Panipat fought?",
-            options = listOf("1526", "1556", "1761", "1576"),
-            correctIndex = 0,
-            explanation = "Fought on 21 April 1526 between Babur and Ibrahim Lodi."
-        ),
-        ExamQuizItem(
-            exam = "SSC Practice • Geography",
-            question = "Through how many Indian states does the Tropic of Cancer pass?",
-            options = listOf("6", "7", "8", "9"),
-            correctIndex = 2,
-            explanation = "Gujarat, Rajasthan, MP, Chhattisgarh, Jharkhand, West Bengal, Tripura, and Mizoram (8 states)."
-        ),
-        ExamQuizItem(
-            exam = "SSC Practice • Geography",
-            question = "Which is the longest river flowing entirely inside India's mainstream length?",
-            options = listOf("Yamuna", "Ganga", "Godavari", "Narmada"),
-            correctIndex = 1,
-            explanation = "The Ganga flows approximately 2,525 km through India."
-        ),
-        ExamQuizItem(
-            exam = "SSC Practice • Science",
-            question = "Deficiency of Vitamin C causes which disease?",
-            options = listOf("Rickets", "Scurvy", "Beriberi", "Night Blindness"),
-            correctIndex = 1,
-            explanation = "Vitamin C (ascorbic acid) deficiency causes scurvy."
-        ),
-        ExamQuizItem(
-            exam = "SSC Practice • Science",
-            question = "What is the SI unit of electric current?",
-            options = listOf("Volt", "Ohm", "Ampere", "Watt"),
-            correctIndex = 2,
-            explanation = "Electric current is measured in Amperes (A)."
-        ),
-        // Computer Knowledge (Tier 2)
-        ExamQuizItem(
             exam = "SSC Practice • Computer",
-            question = "Which keyboard shortcut permanently deletes a file without sending it to the Recycle Bin in Windows?",
+            question = "Which shortcut permanently deletes a file without sending it to the Recycle Bin?",
             options = listOf("Ctrl + Delete", "Shift + Delete", "Alt + Delete", "Ctrl + Shift + X"),
             correctIndex = 1,
-            explanation = "Shift + Delete bypasses the Recycle Bin and deletes the selected item permanently."
-        ),
-        ExamQuizItem(
-            exam = "SSC Practice • Computer",
-            question = "Which type of memory is volatile and loses its data when power is turned off?",
-            options = listOf("ROM", "SSD", "RAM", "Flash Drive"),
-            correctIndex = 2,
-            explanation = "RAM (Random Access Memory) is volatile primary memory."
+            explanation = "Shift + Delete bypasses the Recycle Bin."
         )
     )
 
     fun loadAllQuestions(): List<ExamQuizItem> {
         val daySeed = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
-        val rotatedBuiltIn = rotateDaily(builtInPracticeBank(), daySeed)
+        val rotatedMaths = rotateDaily(mathsPracticeBank(), daySeed)
+        val others = builtInPracticeBank().drop(mathsPracticeBank().size)
         val cached = loadCachedOnlineQuestions()
-        return rotatedBuiltIn + cached
+        return rotatedMaths + others + cached
     }
 
     private fun rotateDaily(items: List<ExamQuizItem>, daySeed: Int): List<ExamQuizItem> {
@@ -237,7 +254,8 @@ class ExamQuestionFetcher(context: Context) {
     }
 
     fun lastUpdatedDate(): String =
-        prefs.getString("last_updated", "Daily SSC Practice Bank (24 Qs)") ?: "Daily SSC Practice Bank (24 Qs)"
+        prefs.getString("last_updated", "Maths-First SSC Bank (20 Quant + 7 Core)")
+            ?: "Maths-First SSC Bank (20 Quant + 7 Core)"
 
     fun needsDailyRefresh(): Boolean {
         val today = todayKey()
@@ -246,14 +264,13 @@ class ExamQuestionFetcher(context: Context) {
 
     suspend fun fetchFreshQuestions(): Result<List<ExamQuizItem>> = withContext(Dispatchers.IO) {
         runCatching {
-            // Rotate OpenTDB categories daily: 9=GK, 17=Science, 18=Computers, 22=Geography, 23=History
-            val categories = listOf(9, 17, 18, 22, 23)
+            // 19=Mathematics priority + daily rotating GK/Science/Computers/History
+            val secondaryCats = listOf(9, 17, 18, 22, 23)
             val day = Calendar.getInstance().get(Calendar.DAY_OF_YEAR)
-            val cat1 = categories[day % categories.size]
-            val cat2 = categories[(day + 2) % categories.size]
+            val secondCat = secondaryCats[day % secondaryCats.size]
 
             val fetched = mutableListOf<ExamQuizItem>()
-            for (cat in listOf(cat1, cat2)) {
+            for (cat in listOf(19, secondCat)) {
                 val url = "https://opentdb.com/api.php?amount=8&category=$cat&type=multiple"
                 val req = Request.Builder()
                     .url(url)
@@ -267,7 +284,7 @@ class ExamQuestionFetcher(context: Context) {
                         val results = json.optJSONArray("results") ?: return@use
                         for (i in 0 until results.length()) {
                             val obj = results.getJSONObject(i)
-                            val category = decodeHtml(obj.optString("category", "General Knowledge"))
+                            val category = decodeHtml(obj.optString("category", "Mathematics"))
                             val question = decodeHtml(obj.optString("question"))
                             val correct = decodeHtml(obj.optString("correct_answer"))
                             val wrongArr = obj.optJSONArray("incorrect_answers") ?: continue
@@ -279,7 +296,7 @@ class ExamQuestionFetcher(context: Context) {
                             val correctIdx = options.indexOf(correct)
                             fetched.add(
                                 ExamQuizItem(
-                                    exam = "Live GK • ${category.take(18)}",
+                                    exam = if (cat == 19) "Live Maths • Practice" else "Live GK • ${category.take(18)}",
                                     question = question,
                                     options = options,
                                     correctIndex = correctIdx,
@@ -313,7 +330,7 @@ class ExamQuestionFetcher(context: Context) {
         val dateLabel = SimpleDateFormat("d MMM yyyy", Locale.getDefault()).format(Date())
         prefs.edit()
             .putString("cached_questions", arr.toString())
-            .putString("last_updated", "Updated $dateLabel • ${items.size} live Qs")
+            .putString("last_updated", "Updated $dateLabel • Maths + ${items.size} live Qs")
             .putString("last_updated_key", todayKey())
             .apply()
     }
@@ -329,7 +346,7 @@ class ExamQuestionFetcher(context: Context) {
                 val opts = List(optsArr.length()) { optsArr.getString(it) }
                 list.add(
                     ExamQuizItem(
-                        exam = obj.optString("exam", "Live GK"),
+                        exam = obj.optString("exam", "Live Maths"),
                         question = obj.optString("question"),
                         options = opts,
                         correctIndex = obj.optInt("correctIndex", 0),
