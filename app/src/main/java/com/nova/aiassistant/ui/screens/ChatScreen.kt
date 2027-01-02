@@ -100,6 +100,9 @@ import com.nova.aiassistant.ui.theme.NovaSurfaceHigh
 import com.nova.aiassistant.ui.theme.NovaTextPrimary
 import com.nova.aiassistant.ui.theme.NovaTextSecondary
 import com.nova.aiassistant.ui.theme.NovaViolet
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.Key
+import com.nova.aiassistant.data.AiProvider
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -123,12 +126,15 @@ fun ChatScreen(
     onStopGeneration: () -> Unit = {},
     onRegenerate: () -> Unit = {},
     onDeleteMessage: (Long) -> Unit = {},
+    onSwitchProvider: (AiProvider) -> Unit = {},
+    hasKeyForProvider: (AiProvider) -> Boolean = { false },
     onOpenSettings: () -> Unit
 ) {
     val uriHandler = LocalUriHandler.current
     val listState = rememberLazyListState()
     val clipboard = LocalClipboardManager.current
     var showAttachMenu by remember { mutableStateOf(false) }
+    var showModelMenu by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.messages.size, state.isThinking) {
         if (state.messages.isNotEmpty()) {
@@ -171,19 +177,110 @@ fun ChatScreen(
                         AssistantStatus.SPEAKING -> NovaCyan
                         AssistantStatus.OFFLINE -> NovaAmber
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
+                    Box {
+                        val activeLabel = when (state.settings.provider) {
+                            AiProvider.GEMINI -> "Gemini"
+                            AiProvider.GROQ -> "Groq • Llama 3.3"
+                            AiProvider.OPENROUTER -> "OpenRouter Free"
+                            AiProvider.DEEPSEEK -> "DeepSeek"
+                            AiProvider.QWEN -> "Qwen"
+                            AiProvider.OPENAI -> "OpenAI • GPT"
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
-                                .size(7.dp)
-                                .clip(CircleShape)
-                                .background(dotColor)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            text = state.status.label,
-                            color = NovaTextSecondary,
-                            fontSize = 12.sp
-                        )
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                                .clickable { showModelMenu = true }
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(6.dp)
+                                    .clip(CircleShape)
+                                    .background(dotColor)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = activeLabel,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1
+                            )
+                            Spacer(Modifier.width(2.dp))
+                            Icon(
+                                imageVector = Icons.Rounded.KeyboardArrowDown,
+                                contentDescription = "Switch AI Model",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                        DropdownMenu(
+                            expanded = showModelMenu,
+                            onDismissRequest = { showModelMenu = false },
+                            modifier = Modifier.background(MaterialTheme.colorScheme.surface)
+                        ) {
+                            AiProvider.entries.forEach { provider ->
+                                val selected = state.settings.provider == provider
+                                val hasKey = hasKeyForProvider(provider)
+                                DropdownMenuItem(
+                                    text = {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            Column(modifier = Modifier.weight(1f)) {
+                                                Text(
+                                                    text = provider.displayName,
+                                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                                    fontSize = 13.sp,
+                                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                                )
+                                                Text(
+                                                    text = "${provider.defaultModel} • ${if (provider.isFreeTier) "FREE" else "BYOK"}",
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    fontSize = 10.sp
+                                                )
+                                            }
+                                            Text(
+                                                text = if (hasKey) "Ready" else "Add Key",
+                                                color = if (hasKey) NovaEmerald else NovaAmber,
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                    },
+                                    onClick = {
+                                        showModelMenu = false
+                                        onSwitchProvider(provider)
+                                    }
+                                )
+                            }
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = "Manage API Keys →",
+                                        color = MaterialTheme.colorScheme.primary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        Icons.Rounded.Key,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                },
+                                onClick = {
+                                    showModelMenu = false
+                                    onOpenSettings()
+                                }
+                            )
+                        }
                     }
                 }
             }
