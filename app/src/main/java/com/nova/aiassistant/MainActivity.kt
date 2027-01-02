@@ -298,6 +298,8 @@ private fun NovaMainScaffold(
                         fileLauncher.launch(arrayOf("application/pdf", "text/*", "application/json"))
                     },
                     onRemoveAttachment = vm::clearPendingAttachment,
+                    onSwitchProvider = vm::switchProvider,
+                    hasKeyForProvider = { provider -> vm.loadProviderApiKey(provider).isNotBlank() },
                     onOpenSettings = { selectedTab = 4 }
                 )
 
