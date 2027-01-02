@@ -494,6 +494,32 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     fun loadProviderApiKey(provider: com.nova.aiassistant.data.AiProvider): String =
         prefs.loadApiKey(provider)
 
+    fun switchProvider(provider: com.nova.aiassistant.data.AiProvider) {
+        val savedKey = prefs.loadApiKey(provider)
+        val updated = _uiState.value.settings.copy(
+            provider = provider,
+            apiKey = savedKey,
+            model = provider.defaultModel,
+            baseUrl = provider.defaultBaseUrl
+        )
+        try {
+            prefs.saveSettings(updated)
+        } catch (error: Exception) {
+            _uiState.update {
+                it.copy(toastMessage = error.message ?: "Could not switch model securely.")
+            }
+            return
+        }
+        _uiState.update {
+            it.copy(
+                settings = updated,
+                toastMessage = if (savedKey.isNotBlank()) "Switched to ${provider.displayName}"
+                else "Switched to ${provider.displayName} — add key in Settings",
+                status = computeStatus(it.isListening, it.isThinking, it.isSpeaking, savedKey)
+            )
+        }
+    }
+
     fun saveSettings(newSettings: AppSettings) {
         try {
             prefs.saveSettings(newSettings)
